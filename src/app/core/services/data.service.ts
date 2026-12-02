@@ -11,17 +11,26 @@ const V = 'v1';
 const KEYS = {
   SETTINGS: `shopkhata_settings_${V}`, RECEIPT: `shopkhata_receipt_${V}`, CUSTOMERS: `shopkhata_customers_${V}`,
   TRANSACTIONS: `shopkhata_transactions_${V}`, PAYMENTS: `shopkhata_payments_${V}`, EMPLOYEES: `shopkhata_employees_${V}`,
-  NOTIFICATIONS: `shopkhata_notifications_${V}`, PROFILE: `shopkhata_profile_${V}`, INITIALIZED: `shopkhata_initialized_${V}`,
+  NOTIFICATIONS: `shopkhata_notifications_${V}`, PROFILE: `shopkhata_profile_${V}`,
 };
 
 @Injectable({ providedIn: 'root' })
 export class DataService {
   private storage = inject(StorageService);
-  getSettings(): ShopSettings { return this.storage.get(KEYS.SETTINGS, { shopName:'ShopKhata', ownerName:'Muhammad Aslam', logo:'', mobile:'0300-1234567', address:'Main Bazaar, Lahore, Pakistan', currency:'PKR', receiptFooter:'Thank you for your business!', whatsAppPaymentTemplate:'' }); }
+  getSettings(): ShopSettings { return this.storage.get(KEYS.SETTINGS, { shopName:'', ownerName:'', logo:'', mobile:'', address:'', currency:'', receiptFooter:'', whatsAppPaymentTemplate:'' }); }
   saveSettings(s: ShopSettings): void { this.storage.set(KEYS.SETTINGS, s); }
-  getReceiptSettings(): ReceiptSettings { return this.storage.get(KEYS.RECEIPT, { showMobile:true, showAddress:true, showFooter:true }); }
+  getReceiptSettings(): ReceiptSettings { return this.storage.get(KEYS.RECEIPT, { showMobile:false, showAddress:false, showFooter:false }); }
   saveReceiptSettings(s: ReceiptSettings): void { this.storage.set(KEYS.RECEIPT, s); }
-  getProfile(): UserProfile { return this.storage.get(KEYS.PROFILE, { name:'Ahmed Raza', username:'admin', role:'Owner / Admin', mobile:'0300-7654321' }); }
+  getProfile(): UserProfile {
+    const stored = this.storage.get<Partial<UserProfile>>(KEYS.PROFILE, {});
+    return {
+      name: stored.name || '',
+      username: stored.username || '',
+      email: stored.email || '',
+      role: stored.role || '',
+      mobile: stored.mobile || '',
+    };
+  }
   saveProfile(p: UserProfile): void { this.storage.set(KEYS.PROFILE, p); }
   getCustomers(): Customer[] { return this.storage.get(KEYS.CUSTOMERS, []); }
   saveCustomers(list: Customer[]): void { this.storage.set(KEYS.CUSTOMERS, list); }
@@ -33,9 +42,4 @@ export class DataService {
   saveEmployees(list: Employee[]): void { this.storage.set(KEYS.EMPLOYEES, list); }
   getNotifications(): AppNotification[] { return this.storage.get(KEYS.NOTIFICATIONS, []); }
   saveNotifications(list: AppNotification[]): void { this.storage.set(KEYS.NOTIFICATIONS, list); }
-  isInitialized(): boolean { return this.storage.get(KEYS.INITIALIZED, false); }
-  markInitialized(): void { this.storage.set(KEYS.INITIALIZED, true); }
-  resetAll(): void { Object.values(KEYS).forEach(k => this.storage.remove(k)); }
-  // Expose keys for demo seeding
-  static readonly storageKeys = KEYS;
 }

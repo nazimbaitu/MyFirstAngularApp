@@ -12,8 +12,9 @@ namespace ShopKhata.WebApi.Controllers;
 public sealed class ProfileController(IMediator mediator) : ControllerBase
 {
     [HttpGet]
-    public Task<EmployeeDto> Get(CancellationToken ct) => mediator.Send(new GetMyProfileQuery(), ct);
+    public Task<MyProfileDto> Get(CancellationToken ct) => mediator.Send(new GetMyProfileQuery(), ct);
 
     [HttpPut]
-    public Task<EmployeeDto> Update(UpdateMyProfileCommand command, CancellationToken ct) => mediator.Send(command, ct);
+    public Task<UpdateMyProfileResult> Update(UpdateMyProfileCommand command, CancellationToken ct) =>
+        mediator.Send(command, ct);
 }

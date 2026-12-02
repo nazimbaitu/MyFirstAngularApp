@@ -1,10 +1,14 @@
-export const CURRENCY = 'PKR';
+let currency = '';
+export function setCurrency(value: string): void { currency = value.trim().toUpperCase(); }
 export function toPaisa(v: unknown): number { const n = Number(v); return isFinite(n) ? Math.round(n * 100) : 0; }
 export function fromPaisa(p: number): number { return p / 100; }
 export function fmtAmount(v: number): string {
   const n = Number(v);
-  if (!isFinite(n)) return `${CURRENCY} 0.00`;
-  return `${CURRENCY} ${n.toLocaleString('en-PK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const formatted = (isFinite(n) ? n : 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return currency ? `${currency} ${formatted}` : formatted;
 }
 export function fmtDate(d: string | null): string {
   if (!d) return '—';

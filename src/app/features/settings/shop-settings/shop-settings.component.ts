@@ -18,14 +18,14 @@ import { ApiService } from '../../../core/services/api.service';
           <div class="form-group"><label>Shop Name</label><input [(ngModel)]="settings.shopName" name="shopName"></div>
           <div class="form-group"><label>Owner Name</label><input [(ngModel)]="settings.ownerName" name="ownerName"></div>
           <div class="form-group"><label>Mobile</label><input [(ngModel)]="settings.mobile" name="mobile"></div>
-          <div class="form-group"><label>Currency</label><input [(ngModel)]="settings.currency" name="currency"></div>
+          <div class="form-group"><label>Currency</label><input [(ngModel)]="settings.currency" name="currency" maxlength="3" required></div>
           <div class="form-group full"><label>Address</label><input [(ngModel)]="settings.address" name="address"></div>
           <div class="form-group full"><label>Logo URL</label><input [(ngModel)]="settings.logo" name="logo"></div>
           <div class="form-group full"><label>Receipt Footer</label><textarea [(ngModel)]="settings.receiptFooter" name="receiptFooter"></textarea></div>
           <div class="form-group full">
             <label>WhatsApp Payment Message</label>
             <textarea maxlength="1000" [(ngModel)]="settings.whatsAppPaymentTemplate" name="whatsAppPaymentTemplate"
-              placeholder="Hello {customerName}, your payment of {amount} was received on {date}. Balance: {balance}. - {shopName}"></textarea>
+              placeholder=""></textarea>
             <small class="field-hint">Available placeholders: customerName, amount, date, balance, paymentMethod, and shopName.</small>
           </div>
         </div>
@@ -50,12 +50,12 @@ export class ShopSettingsComponent implements OnInit {
       await this.api.put('/settings', {
         shopName: this.settings.shopName,
         phone: this.settings.mobile,
-        currency: 'PKR',
+        currency: this.settings.currency.trim().toUpperCase(),
         address: this.settings.address,
         receiptFooter: this.settings.receiptFooter,
         whatsAppPaymentTemplate: this.settings.whatsAppPaymentTemplate || '',
       });
-      this.data.saveSettings({ ...this.settings, currency: 'PKR' });
+      this.data.saveSettings({ ...this.settings, currency: this.settings.currency.trim().toUpperCase() });
       this.toast.show('Settings Saved', 'Shop settings saved to the database', 'success');
     } catch (error: unknown) {
       this.toast.show('Save Failed', error instanceof Error ? error.message : 'Could not save settings', 'error');

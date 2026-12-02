@@ -6,8 +6,9 @@ namespace ShopKhata.Domain.Entities;
 public sealed class Customer
 {
     private Customer() { }
-    public Customer(string id, Guid shopId, string name, string mobile, decimal openingBalance = 0,
-        string? address = null, string? notes = null, string? secondaryMobile = null, string? additionalMobile = null)
+    public Customer(string id, Guid shopId, string name, string mobile, decimal openingBalance,
+        RecordStatus status, string? address = null, string? notes = null,
+        string? secondaryMobile = null, string? additionalMobile = null)
     {
         if (string.IsNullOrWhiteSpace(id)) throw new DomainException("Customer ID is required.");
         if (string.IsNullOrWhiteSpace(name)) throw new DomainException("Customer name is required.");
@@ -22,6 +23,7 @@ public sealed class Customer
         Name = name.Trim();
         Mobile = mobile.Trim();
         OpeningBalance = openingBalance;
+        Status = status;
         Address = address?.Trim();
         Notes = notes?.Trim();
         SecondaryMobile = secondaryMobile?.Trim();
@@ -40,7 +42,7 @@ public sealed class Customer
     public string? Notes { get; private set; }
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; private set; } = DateTime.UtcNow;
-    public RecordStatus Status { get; private set; } = RecordStatus.Active;
+    public RecordStatus Status { get; private set; }
     public ICollection<KhataTransaction> Transactions { get; private set; } = new List<KhataTransaction>();
     public ICollection<Payment> Payments { get; private set; } = new List<Payment>();
 

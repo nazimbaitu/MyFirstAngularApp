@@ -22,3 +22,6 @@ public sealed record NotificationDto(Guid Id, string Title, string Message, bool
 public sealed record OutstandingDto(string CustomerId, string CustomerName, string Mobile, decimal Balance);
 public sealed record ReportSummaryDto(DateOnly Date, decimal Sales, decimal Payments, int Transactions, int Customers);
 public sealed record AuthDto(string AccessToken, Guid UserId, Guid ShopId, string UserName, EmployeeRole Role);
+public sealed record MyProfileDto(Guid Id, string Name, string UserName, string? Email, string? Mobile,
+    EmployeeRole Role, RecordStatus Status, DateTime CreatedAtUtc);
+public sealed record UpdateMyProfileResult(MyProfileDto Profile, AuthDto Auth);

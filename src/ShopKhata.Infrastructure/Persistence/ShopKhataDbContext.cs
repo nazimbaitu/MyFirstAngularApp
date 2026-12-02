@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using ShopKhata.Application.Abstractions;
 using ShopKhata.Domain.Entities;
 
@@ -16,6 +18,10 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
     public DbSet<ShopNotification> Notifications => Set<ShopNotification>();
+    public Task<IDbContextTransaction> BeginTransactionAsync(
+        IsolationLevel isolationLevel,
+        CancellationToken cancellationToken = default) =>
+        Database.BeginTransactionAsync(isolationLevel, cancellationToken);
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -76,7 +82,9 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
             b.Property(x => x.Amount).HasPrecision(18, 2);
             b.Property(x => x.Method).HasConversion<string>().HasMaxLength(24);
             b.Property(x => x.ReferenceNumber).HasMaxLength(128); b.Property(x => x.Notes).HasMaxLength(2000);
+            b.Property(x => x.OperationId).HasMaxLength(80);
             b.HasIndex(x => new { x.ShopId, x.Reference }).IsUnique();
+            b.HasIndex(x => new { x.ShopId, x.OperationId }).IsUnique().HasFilter("[OperationId] IS NOT NULL");
             b.HasIndex(x => new { x.ShopId, x.DateTimeUtc });
             b.HasOne(x => x.Customer).WithMany(x => x.Payments).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Shop>().WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Cascade);
@@ -96,9 +104,11 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
             b.ToTable("UserAccounts"); b.HasKey(x => x.Id);
             b.Property(x => x.UserName).HasMaxLength(80).IsRequired();
             b.Property(x => x.PasswordHash).HasMaxLength(256).IsRequired();
+            b.Property(x => x.Email).HasMaxLength(254);
             b.Property(x => x.Role).HasConversion<string>().HasMaxLength(16);
             b.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
             b.HasIndex(x => new { x.ShopId, x.UserName }).IsUnique();
+            b.HasIndex(x => x.Email).IsUnique().HasFilter("[Email] IS NOT NULL");
             b.HasOne<Shop>().WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<ShopNotification>(b =>

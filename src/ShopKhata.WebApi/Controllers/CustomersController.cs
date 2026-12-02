@@ -29,24 +29,45 @@ public sealed class CustomersController(IMediator mediator, IWebHostEnvironment 
     [HttpPost]
     public async Task<ActionResult<CustomerDto>> Create(CustomerInput input, CancellationToken ct)
     {
+        var openingBalance = input.OpeningBalance
+            ?? throw new ArgumentException("Opening balance is required.");
+        var status = input.Status
+            ?? throw new ArgumentException("Customer status is required.");
         var result = await mediator.Send(new CreateCustomerCommand(input.Name, input.Mobile, input.SecondaryMobile,
-            input.AdditionalMobile, input.Address, input.OpeningBalance, input.Notes), ct);
+            input.AdditionalMobile, input.Address, openingBalance, status, input.Notes), ct);
         return CreatedAtAction(nameof(Get), new { id = result.Id }, result);
     }
 
     [HttpPut("{id}")]
     public Task<CustomerDto> Update(string id, CustomerInput input, CancellationToken ct) =>
         mediator.Send(new UpdateCustomerCommand(id, input.Name, input.Mobile, input.SecondaryMobile,
-            input.AdditionalMobile, input.Address, input.OpeningBalance, input.Notes), ct);
+            input.AdditionalMobile, input.Address,
+            input.OpeningBalance ?? throw new ArgumentException("Opening balance is required."), input.Notes), ct);
 
     [HttpPatch("{id}/status")]
     public async Task<IActionResult> SetStatus(string id, RecordStatus status, CancellationToken ct) =>
         await mediator.Send(new SetCustomerStatusCommand(id, status), ct) ? NoContent() : NotFound();
 
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        var result = await mediator.Send(new DeleteCustomerCommand(id), ct);
+        return result switch
+        {
+            DeleteCustomerResult.Deleted => NoContent(),
+            DeleteCustomerResult.NotFound => NotFound(),
+            DeleteCustomerResult.HasHistory => Conflict(new ProblemDetails
+            {
+                Title = "Customer cannot be deleted because payment or transaction history exists."
+            }),
+            _ => throw new InvalidOperationException("Unexpected customer deletion result.")
+        };
+    }
+
     [HttpPost("{id}/photo")]
     [RequestSizeLimit(3 * 1024 * 1024)]
     [Consumes("multipart/form-data")]
-    public async Task<ActionResult<CustomerPhotoUploadResult>> UploadPhoto(string id, [FromForm] IFormFile? file,
+    public async Task<ActionResult<CustomerPhotoUploadResult>> UploadPhoto(string id, IFormFile? file,
         CancellationToken ct)
     {
         if (!Regex.IsMatch(id, "^NK[0-9]{6,}$", RegexOptions.CultureInvariant))
@@ -100,5 +121,6 @@ public sealed class CustomersController(IMediator mediator, IWebHostEnvironment 
 }
 
 public sealed record CustomerInput(string Name, string Mobile, string? SecondaryMobile = null,
-    string? AdditionalMobile = null, string? Address = null, decimal OpeningBalance = 0, string? Notes = null);
+    string? AdditionalMobile = null, string? Address = null, decimal? OpeningBalance = null,
+    RecordStatus? Status = null, string? Notes = null);
 public sealed record CustomerPhotoUploadResult(string PhotoUrl);

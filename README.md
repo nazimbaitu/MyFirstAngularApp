@@ -23,7 +23,7 @@ dotnet ef migrations add InitialCreate --project src\ShopKhata.Infrastructure\Sh
 dotnet ef database update --project src\ShopKhata.Infrastructure\ShopKhata.Infrastructure.csproj --startup-project src\ShopKhata.WebApi\ShopKhata.WebApi.csproj --context ShopKhataDbContext
 ```
 
-`dotnet-ef` can be updated with `dotnet tool update --global dotnet-ef --version 8.0.22`. The API applies existing migrations at startup. To initialize a development owner, set `Seed__Enabled=true`, `Seed__OwnerUserName`, and a strong `Seed__OwnerPassword`; seeding is disabled by default. In non-development environments, supply `Jwt__SigningKey` from a secret store (at least 32 bytes), and configure the database connection string and CORS origins.
+`dotnet-ef` can be updated with `dotnet tool update --global dotnet-ef --version 8.0.22`. The API applies existing migrations at startup and does not seed sample or owner records. Create the initial shop owner through the Angular setup flow, which uses `POST /api/auth/setup`. In non-development environments, supply `Jwt__SigningKey` from a secret store (at least 32 bytes), and configure the database connection string and CORS origins.
 
 ## Build and run the API
 

@@ -10,18 +10,18 @@ public sealed class DomainTests
     [Fact]
     public void Money_rounds_and_rejects_negative_values()
     {
-        Assert.Equal(12.35m, new Money(12.345m).Amount);
-        Assert.Throws<DomainException>(() => new Money(-0.01m));
+        Assert.Equal(12.35m, new Money(12.345m, "PKR").Amount);
+        Assert.Throws<DomainException>(() => new Money(-0.01m, "PKR"));
     }
 
     [Fact]
     public void Customer_requires_identity_and_nonnegative_opening_balance()
     {
-        Assert.Throws<DomainException>(() => new Customer("", Guid.NewGuid(), "Ada", "5551234"));
-        Assert.Throws<DomainException>(() => new Customer("NK000001", Guid.NewGuid(), "", "5551234"));
-        Assert.Throws<DomainException>(() => new Customer("NK000001", Guid.NewGuid(), "Ada", "5551234", -1));
+        Assert.Throws<DomainException>(() => new Customer("", Guid.NewGuid(), "Ada", "5551234", 0, RecordStatus.Active));
+        Assert.Throws<DomainException>(() => new Customer("NK000001", Guid.NewGuid(), "", "5551234", 0, RecordStatus.Active));
+        Assert.Throws<DomainException>(() => new Customer("NK000001", Guid.NewGuid(), "Ada", "5551234", -1, RecordStatus.Active));
         Assert.Throws<DomainException>(() => new Customer("NK000001", Guid.NewGuid(), "Ada", "5551234",
-            secondaryMobile: new string('1', 21)));
+            0, RecordStatus.Active, secondaryMobile: new string('1', 21)));
     }
 
     [Fact]

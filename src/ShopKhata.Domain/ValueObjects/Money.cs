@@ -7,7 +7,7 @@ public readonly record struct Money
     public decimal Amount { get; }
     public string Currency { get; }
 
-    public Money(decimal amount, string currency = "INR")
+    public Money(decimal amount, string currency)
     {
         if (amount < 0) throw new DomainException("Money amount cannot be negative.");
         if (string.IsNullOrWhiteSpace(currency) || currency.Length != 3)
@@ -16,5 +16,5 @@ public readonly record struct Money
         Currency = currency.ToUpperInvariant();
     }
 
-    public static Money Zero(string currency = "INR") => new(0, currency);
+    public static Money Zero(string currency) => new(0, currency);
 }

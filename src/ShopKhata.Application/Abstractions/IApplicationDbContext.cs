@@ -1,4 +1,6 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using ShopKhata.Domain.Entities;
 
 namespace ShopKhata.Application.Abstractions;
@@ -14,5 +16,6 @@ public interface IApplicationDbContext
     DbSet<Employee> Employees { get; }
     DbSet<UserAccount> UserAccounts { get; }
     DbSet<ShopNotification> Notifications { get; }
+    Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken cancellationToken = default);
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

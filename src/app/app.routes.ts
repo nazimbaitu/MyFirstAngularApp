@@ -1,10 +1,13 @@
 ﻿import { Routes } from '@angular/router';
 import { AppLayoutComponent } from './layout/app-layout/app-layout.component';
+import { authGuard } from './core/auth.guard';
 
 export const routes: Routes = [
+  { path: 'auth', loadComponent: () => import('./features/auth/auth.component').then(m => m.AuthComponent) },
   {
     path: '',
     component: AppLayoutComponent,
+    canActivate: [authGuard],
     children: [
       { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
       { path: 'dashboard', loadComponent: () => import('./features/dashboard/dashboard.component').then(m => m.DashboardComponent) },
@@ -15,6 +18,7 @@ export const routes: Routes = [
       { path: 'ledger', loadComponent: () => import('./features/khata/ledger/ledger.component').then(m => m.LedgerComponent) },
       { path: 'payments/receive', loadComponent: () => import('./features/payments/receive-payment/receive-payment.component').then(m => m.ReceivePaymentComponent) },
       { path: 'payments/history', loadComponent: () => import('./features/payments/payment-history/payment-history.component').then(m => m.PaymentHistoryComponent) },
+      { path: 'payments/ledger', loadComponent: () => import('./features/payments/payment-ledger/payment-ledger.component').then(m => m.PaymentLedgerComponent) },
       { path: 'employees', loadComponent: () => import('./features/employees/employee-list/employee-list.component').then(m => m.EmployeeListComponent) },
       { path: 'employees/add', loadComponent: () => import('./features/employees/employee-add/employee-add.component').then(m => m.EmployeeAddComponent) },
       { path: 'reports/daily', loadComponent: () => import('./features/reports/daily-summary/daily-summary.component').then(m => m.DailySummaryComponent) },

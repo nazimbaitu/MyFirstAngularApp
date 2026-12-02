@@ -16,6 +16,7 @@ export interface ReceiptSettings {
 export interface UserProfile {
   name: string;
   username: string;
+  email: string;
   role: string;
   mobile: string;
 }

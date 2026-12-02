@@ -64,7 +64,7 @@ app.UseCors();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-await DatabaseInitializer.InitializeAsync(app.Services, app.Configuration);
+await DatabaseInitializer.InitializeAsync(app.Services);
 app.Run();
 
 public partial class Program { }

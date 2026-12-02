@@ -19,7 +19,10 @@ public sealed class EmployeesController(IMediator mediator) : ControllerBase
     [HttpPost]
     public async Task<ActionResult<EmployeeDto>> Create(CreateEmployeeInput input, CancellationToken ct)
     {
-        var result = await mediator.Send(new CreateEmployeeCommand(input.Name, input.UserName, input.Mobile, input.Role, input.Password), ct);
+        var role = input.Role ?? throw new ArgumentException("Employee role is required.");
+        var status = input.Status ?? throw new ArgumentException("Employee status is required.");
+        var result = await mediator.Send(new CreateEmployeeCommand(input.Name, input.UserName, input.Mobile,
+            role, status, input.Password), ct);
         return CreatedAtAction(nameof(List), result);
     }
 
@@ -29,4 +32,5 @@ public sealed class EmployeesController(IMediator mediator) : ControllerBase
         await mediator.Send(new SetEmployeeStatusCommand(id, status), ct) ? NoContent() : NotFound();
 }
 
-public sealed record CreateEmployeeInput(string Name, string UserName, string? Mobile, string Password, EmployeeRole Role = EmployeeRole.Cashier);
+public sealed record CreateEmployeeInput(string Name, string UserName, string? Mobile, string Password,
+    EmployeeRole? Role, RecordStatus? Status);

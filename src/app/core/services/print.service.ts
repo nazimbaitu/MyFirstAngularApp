@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { DataService } from './data.service';
 import { fmtAmount, fmtDateTime, esc } from '../utils/formatters';
+import { PaymentLedger } from '../models/payment.model';
 @Injectable({ providedIn: 'root' })
 export class PrintService {
   private data=inject(DataService);
@@ -28,5 +29,16 @@ export class PrintService {
     const payments=this.data.getPayments().filter(p=>p.customerId===customerId&&p.status==='Completed');
     const rows=[...transactions.map(t=>({date:t.dateTime,ref:t.reference,desc:t.items.map(i=>i.desc).join(', '),debit:t.total,credit:0})),...payments.map(p=>({date:p.dateTime,ref:p.reference,desc:p.method,debit:0,credit:p.amount}))].sort((a,b)=>a.date.localeCompare(b.date)).map(v=>`<tr><td>${esc(fmtDateTime(v.date))}</td><td>${esc(v.ref)}</td><td>${esc(v.desc)}</td><td>${fmtAmount(v.debit)}</td><td>${fmtAmount(v.credit)}</td></tr>`).join('');
     this.write(`<div class="receipt"><h2>${esc(s.shopName)}</h2>${r.showAddress?`<p>${esc(s.address)}</p>`:''}${r.showMobile?`<p>${esc(s.mobile)}</p>`:''}<h3>${esc(customer.name)} - Ledger</h3><table><thead><tr><th>Date</th><th>Ref</th><th>Description</th><th>Debit</th><th>Credit</th></tr></thead><tbody>${rows}</tbody></table></div>`);
+  }
+  printPaymentLedger(ledger: PaymentLedger): void {
+    const s = this.data.getSettings();
+    const r = this.data.getReceiptSettings();
+    const dateRange = ledger.dateFrom || ledger.dateTo
+      ? `<p>Date: ${esc(ledger.dateFrom ? fmtDateTime(ledger.dateFrom) : 'Any')} to ${esc(ledger.dateTo ? fmtDateTime(ledger.dateTo) : 'Any')}</p>`
+      : '';
+    const rows = ledger.entries.map(entry =>
+      `<tr><td>${esc(fmtDateTime(entry.date))}</td><td>${esc(entry.reference)}</td><td>${esc(entry.method)}</td><td>${fmtAmount(entry.amount)}</td><td>${fmtAmount(entry.cumulativeTotal)}</td></tr>`
+    ).join('');
+    this.write(`<div class="receipt"><h2>${esc(s.shopName)}</h2>${r.showAddress?`<p>${esc(s.address)}</p>`:''}${r.showMobile?`<p>${esc(s.mobile)}</p>`:''}<h3>Payment Ledger</h3><p>Customer: ${esc(ledger.customerName)} (${esc(ledger.customerMobile)})</p>${dateRange}<table><thead><tr><th>Date</th><th>Reference</th><th>Method</th><th>Amount</th><th>Cumulative</th></tr></thead><tbody>${rows}</tbody></table><p><b>Total Paid:</b> ${fmtAmount(ledger.totalPaid)} | <b>Count:</b> ${ledger.paymentCount} | <b>Average:</b> ${fmtAmount(ledger.averagePayment)} | <b>Outstanding:</b> ${fmtAmount(ledger.currentOutstanding)}</p></div>`);
   }
 }

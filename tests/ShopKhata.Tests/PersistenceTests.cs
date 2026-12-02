@@ -19,7 +19,7 @@ public sealed class PersistenceTests
 
         var shop = new Shop("Corner Shop");
         shop.EnsureSettings();
-        var customer = new Customer("NK000001", shop.Id, "A. Customer", "5551234", 10,
+        var customer = new Customer("NK000001", shop.Id, "A. Customer", "5551234", 10, RecordStatus.Active,
             secondaryMobile: "5554321", additionalMobile: "5559876");
         var transaction = new KhataTransaction(shop.Id, customer.Id, "KH-TEST", DateTime.UtcNow, Guid.NewGuid());
         transaction.AddItem("Rice", 2, 1.25m);
@@ -38,7 +38,7 @@ public sealed class PersistenceTests
         Assert.Equal("NK000001", savedCustomer.Id);
         Assert.Equal("5554321", savedCustomer.SecondaryMobile);
         Assert.Equal("5559876", savedCustomer.AdditionalMobile);
-        db.Customers.Add(new Customer("NK000002", shop.Id, "Another Customer", "5551234"));
+        db.Customers.Add(new Customer("NK000002", shop.Id, "Another Customer", "5551234", 0, RecordStatus.Active));
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }
 }

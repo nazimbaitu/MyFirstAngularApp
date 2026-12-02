@@ -19,7 +19,19 @@ export class LedgerComponent implements OnInit {
   private layout=inject(LayoutService);private data=inject(DataService);private calc=inject(CalcService);private route=inject(ActivatedRoute);private print=inject(PrintService);
   customers=this.data.getCustomers();customerId='';dateFrom='';dateTo='';entries:LedgerEntry[]=[];filtered:LedgerEntry[]=[];summary={opening:0,totalDebit:0,totalCredit:0,current:0};fmtDate=fmtDateTime;fmtAmount=fmtAmount;
   ngOnInit(){this.layout.setTitle('Customer Ledger');this.customerId=this.route.snapshot.queryParamMap.get('customer')||'';this.load();}
-  load(){if(!this.customerId){this.entries=[];this.filtered=[];this.summary={opening:0,totalDebit:0,totalCredit:0,current:0};return;}const ledger=this.calc.customerLedger(this.customerId);this.entries=ledger.entries;this.summary=ledger.summary;this.filtered=this.entries.filter(e=>(!this.dateFrom||e.date.slice(0,10)>=this.dateFrom)&&(!this.dateTo||e.date.slice(0,10)<=this.dateTo));let running=this.summary.opening*100;let debit=0,credit=0;for(const e of this.filtered){running+=Math.round(e.debit*100)-Math.round(e.credit*100);debit+=Math.round(e.debit*100);credit+=Math.round(e.credit*100);e.runningBalance=running/100;}this.summary={opening:this.summary.opening,totalDebit:debit/100,totalCredit:credit/100,current:running/100};}
+  load(){
+    if(!this.customerId){this.entries=[];this.filtered=[];this.summary={opening:0,totalDebit:0,totalCredit:0,current:0};return;}
+    const ledger=this.calc.customerLedger(this.customerId);
+    this.entries=ledger.entries;
+    this.filtered=this.entries.filter(e=>(!this.dateFrom||e.date.slice(0,10)>=this.dateFrom)&&(!this.dateTo||e.date.slice(0,10)<=this.dateTo));
+    const activity=this.filtered.filter(entry=>entry.type!=='opening');
+    this.summary={
+      opening:ledger.summary.opening,
+      totalDebit:activity.reduce((sum,entry)=>sum+Math.round(entry.debit*100),0)/100,
+      totalCredit:activity.reduce((sum,entry)=>sum+Math.round(entry.credit*100),0)/100,
+      current:this.filtered[this.filtered.length-1]?.runningBalance??ledger.summary.opening,
+    };
+  }
   selectCustomer(customerId:string):void{this.customerId=customerId;this.load();}
   reset(){this.dateFrom='';this.dateTo='';this.load();}
   printLedger(){if(this.customerId)this.print.printLedger(this.customerId);}
