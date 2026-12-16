@@ -43,6 +43,7 @@ public sealed class Customer
     public DateTime CreatedAtUtc { get; private set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; private set; } = DateTime.UtcNow;
     public RecordStatus Status { get; private set; }
+    public ICollection<CustomerLedgerCycle> LedgerCycles { get; private set; } = new List<CustomerLedgerCycle>();
     public ICollection<KhataTransaction> Transactions { get; private set; } = new List<KhataTransaction>();
     public ICollection<Payment> Payments { get; private set; } = new List<Payment>();
 

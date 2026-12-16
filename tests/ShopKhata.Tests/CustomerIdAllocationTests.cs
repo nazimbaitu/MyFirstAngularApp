@@ -51,12 +51,15 @@ public sealed class CustomerIdAllocationTests
             new Customer("NK000002", shop.Id, "Customer two", "5550002", 0, RecordStatus.Active),
             new Customer("NK000005", shop.Id, "Customer five", "5550005", 0, RecordStatus.Active),
             new Customer("NK000006", shop.Id, "Customer six", "5550006", 0, RecordStatus.Active));
+        var linkedCycle = new CustomerLedgerCycle(shop.Id, linkedCustomer.Id, 1, DateTime.UtcNow, 0);
+        db.LedgerCycles.Add(linkedCycle);
         var transaction = new KhataTransaction(
-            shop.Id, linkedCustomer.Id, "KH-LINKED", DateTime.UtcNow, Guid.NewGuid());
+            shop.Id, linkedCustomer.Id, linkedCycle.Id, "KH-LINKED", DateTime.UtcNow, Guid.NewGuid());
         transaction.AddItem("Item", 1, 1);
         db.Transactions.Add(transaction);
         db.Payments.Add(new Payment(
-            shop.Id, linkedCustomer.Id, "PM-LINKED", 1, DateTime.UtcNow, PaymentMethod.Cash, Guid.NewGuid()));
+            shop.Id, linkedCustomer.Id, linkedCycle.Id, "PM-LINKED", 1, DateTime.UtcNow,
+            PaymentMethod.Cash, Guid.NewGuid()));
         await db.SaveChangesAsync();
 
         var handler = new CustomerHandlers(db, new TestCurrentUser(shop.Id));

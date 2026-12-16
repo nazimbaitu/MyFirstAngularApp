@@ -2,6 +2,7 @@ export interface Payment {
   id: string;
   reference: string;
   customerId: string;
+  ledgerCycleId?: string;
   amount: number;
   dateTime: string;
   method: string;
@@ -25,6 +26,9 @@ export interface PaymentLedger {
   customerId: string;
   customerName: string;
   customerMobile: string;
+  ledgerCycleId: string;
+  cycleNumber: number;
+  startedAtUtc: string;
   openingBalance: number;
   currentOutstanding: number;
   totalPaid: number;

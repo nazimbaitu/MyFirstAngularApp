@@ -6,10 +6,13 @@ namespace ShopKhata.Domain.Entities;
 public sealed class KhataTransaction : Entity
 {
     private KhataTransaction() { }
-    public KhataTransaction(Guid shopId, string customerId, string reference, DateTime dateTimeUtc, Guid createdBy, string? notes = null)
+    public KhataTransaction(Guid shopId, string customerId, Guid ledgerCycleId, string reference,
+        DateTime dateTimeUtc, Guid createdBy, string? notes = null)
     {
         if (string.IsNullOrWhiteSpace(reference)) throw new DomainException("Transaction reference is required.");
+        if (ledgerCycleId == Guid.Empty) throw new DomainException("Ledger cycle is required.");
         ShopId = shopId; CustomerId = customerId; Reference = reference.Trim();
+        LedgerCycleId = ledgerCycleId;
         DateTimeUtc = dateTimeUtc.Kind == DateTimeKind.Utc ? dateTimeUtc : dateTimeUtc.ToUniversalTime();
         CreatedBy = createdBy; Notes = notes?.Trim();
     }
@@ -17,6 +20,8 @@ public sealed class KhataTransaction : Entity
     public Guid ShopId { get; private set; }
     public string CustomerId { get; private set; } = string.Empty;
     public Customer? Customer { get; private set; }
+    public Guid LedgerCycleId { get; private set; }
+    public CustomerLedgerCycle? LedgerCycle { get; private set; }
     public string Reference { get; private set; } = string.Empty;
     public DateTime DateTimeUtc { get; private set; }
     public string? Notes { get; private set; }

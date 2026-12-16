@@ -5,7 +5,6 @@ import { LayoutService } from '../../../core/services/layout.service';
 import { DataService } from '../../../core/services/data.service';
 import { PrintService } from '../../../core/services/print.service';
 import { ModalService } from '../../../core/services/modal.service';
-import { PaymentService } from '../../../core/services/payment.service';
 import { Customer } from '../../../core/models/customer.model';
 import { Payment } from '../../../core/models/payment.model';
 import { fmtAmount, fmtDateTime, esc } from '../../../core/utils/formatters';
@@ -36,11 +35,7 @@ import { WhatsAppService } from '../../../core/services/whatsapp.service';
   <button class="btn btn-outline" (click)="toggleSort()">{{ desc ? 'Newest' : 'Oldest' }} First</button>
   <button class="btn btn-outline" (click)="reset()">Reset</button>
 </div>
-@if (loading) {
-  <div class="card"><app-empty-state icon="fa-spinner fa-spin" title="Loading payments" message="Fetching payment history."></app-empty-state></div>
-} @else if (error) {
-  <div class="card"><app-empty-state icon="fa-exclamation-circle" title="Could not load payments" [message]="error"></app-empty-state></div>
-} @else if (filtered.length) {
+@if (filtered.length) {
   <div class="card table-wrap">
     <table class="data-table">
       <thead>
@@ -82,47 +77,27 @@ export class PaymentHistoryComponent implements OnInit {
   private readonly layout = inject(LayoutService);
   private readonly data = inject(DataService);
   private readonly modal = inject(ModalService);
-  private readonly paymentService = inject(PaymentService);
   print = inject(PrintService);
   whatsapp = inject(WhatsAppService);
 
-  customers: Customer[] = this.data.getCustomers();
+  customers: Customer[] = [];
   payments: Payment[] = [];
   filtered: Payment[] = [];
+  private customersById = new Map<string, Customer>();
   search = '';
   customerId = '';
   dateFrom = '';
   dateTo = '';
   desc = true;
   page = 1;
-  loading = false;
-  error = '';
   fmtDate = fmtDateTime;
-  private requestId = 0;
 
   ngOnInit(): void {
     this.layout.setTitle('Payment History');
-    this.load();
-  }
-
-  load(): void {
-    const requestId = ++this.requestId;
-    this.loading = true;
-    this.error = '';
-    this.paymentService.getPayments().subscribe({
-      next: payments => {
-        if (requestId !== this.requestId) return;
-        this.payments = payments;
-        this.data.savePayments(payments);
-        this.apply();
-        this.loading = false;
-      },
-      error: error => {
-        if (requestId !== this.requestId) return;
-        this.loading = false;
-        this.error = error instanceof Error ? error.message : 'Payment history could not be loaded.';
-      },
-    });
+    this.customers = this.data.getCustomers();
+    this.customersById = new Map(this.customers.map(customer => [customer.id, customer]));
+    this.payments = this.data.getPayments();
+    this.apply();
   }
 
   apply(): void {
@@ -157,7 +132,7 @@ export class PaymentHistoryComponent implements OnInit {
   }
 
   customerName(id: string): string {
-    return this.customers.find(customer => customer.id === id)?.name || 'Unknown';
+    return this.customersById.get(id)?.name || 'Unknown';
   }
 
   get paged(): Payment[] { return this.filtered.slice((this.page - 1) * 10, this.page * 10); }

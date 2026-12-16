@@ -3,6 +3,8 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ShopKhata.Application.Abstractions;
 using ShopKhata.Application.Contracts;
+using ShopKhata.Application.Features.CustomerLedger;
+using ShopKhata.Domain.Common;
 using ShopKhata.Domain.Entities;
 using ShopKhata.Domain.Enums;
 
@@ -28,13 +30,39 @@ public sealed class CustomerHandlers(IApplicationDbContext db, ICurrentUser curr
     IRequestHandler<SetCustomerStatusCommand, bool>,
     IRequestHandler<DeleteCustomerCommand, DeleteCustomerResult>
 {
-    public async Task<IReadOnlyList<CustomerDto>> Handle(GetCustomersQuery request, CancellationToken ct) =>
-        await db.Customers.AsNoTracking().Where(x => x.ShopId == current.ShopId)
-            .OrderBy(x => x.Name).Select(x => Map(x)).ToListAsync(ct);
+    public async Task<IReadOnlyList<CustomerDto>> Handle(GetCustomersQuery request, CancellationToken ct)
+    {
+        var shopId = RequireShop();
+        var customers = await db.Customers.AsNoTracking().Where(x => x.ShopId == shopId)
+            .OrderBy(x => x.Name).ToListAsync(ct);
+        var customerIds = customers.Select(customer => customer.Id).ToArray();
+        var cycles = await db.LedgerCycles.AsNoTracking()
+            .Where(cycle => cycle.ShopId == shopId && customerIds.Contains(cycle.CustomerId))
+            .ToListAsync(ct);
+        var activeCycles = cycles.Where(cycle => cycle.ClosedAtUtc == null)
+            .ToDictionary(cycle => cycle.CustomerId);
+        var retainedBalances = cycles
+            .Where(cycle => cycle.ClosedAtUtc != null &&
+                            cycle.BalanceDisposition == LedgerBalanceDisposition.KeepPreviousBalance)
+            .GroupBy(cycle => cycle.CustomerId)
+            .ToDictionary(group => group.Key, group => group.Sum(cycle => cycle.ClosingBalance ?? 0));
+        return customers.Select(customer => Map(customer,
+            activeCycles.GetValueOrDefault(customer.Id)
+                ?? throw new InvalidOperationException($"Customer '{customer.Id}' has no active ledger cycle."),
+            retainedBalances.GetValueOrDefault(customer.Id)))
+            .ToList();
+    }
     public async Task<CustomerDetailDto?> Handle(GetCustomerQuery request, CancellationToken ct)
     {
         var entity = await db.Customers.AsNoTracking().FirstOrDefaultAsync(x => x.ShopId == current.ShopId && x.Id == request.Id, ct);
-        return entity is null ? null : MapDetail(entity);
+        if (entity is null) return null;
+        var cycles = await db.LedgerCycles.AsNoTracking()
+            .Where(cycle => cycle.ShopId == entity.ShopId && cycle.CustomerId == entity.Id)
+            .ToListAsync(ct);
+        var cycle = cycles.SingleOrDefault(item => item.ClosedAtUtc == null)
+            ?? throw new InvalidOperationException($"Customer '{entity.Id}' has no active ledger cycle.");
+        var retainedBalance = GetRetainedBalances(cycles).GetValueOrDefault(entity.Id);
+        return MapDetail(entity, cycle, retainedBalance);
     }
     public async Task<CustomerDto> Handle(CreateCustomerCommand request, CancellationToken ct)
     {
@@ -44,13 +72,16 @@ public sealed class CustomerHandlers(IApplicationDbContext db, ICurrentUser curr
         await using var transaction = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         if (await db.Customers.AnyAsync(x => x.Mobile == mobile, ct))
             throw new ArgumentException("This mobile number is already registered.");
-        var entity = new Customer(await NextCustomerId(ct), RequireShop(), request.Name, mobile,
+        var shopId = RequireShop();
+        var entity = new Customer(await NextCustomerId(ct), shopId, request.Name, mobile,
             request.OpeningBalance, request.Status, request.Address, request.Notes,
             request.SecondaryMobile, request.AdditionalMobile);
+        var cycle = new CustomerLedgerCycle(shopId, entity.Id, 1, DateTime.UtcNow, request.OpeningBalance);
         db.Customers.Add(entity);
+        db.LedgerCycles.Add(cycle);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Map(entity);
+        return Map(entity, cycle, 0);
     }
     public async Task<CustomerDto> Handle(UpdateCustomerCommand request, CancellationToken ct)
     {
@@ -61,10 +92,18 @@ public sealed class CustomerHandlers(IApplicationDbContext db, ICurrentUser curr
         var mobile = request.Mobile.Trim();
         if (await db.Customers.AnyAsync(x => x.Id != request.Id && x.Mobile == mobile, ct))
             throw new ArgumentException("This mobile number is already registered.");
+        var cycle = await GetActiveCycle(entity.Id, ct);
         entity.Update(request.Name, mobile, request.SecondaryMobile, request.AdditionalMobile,
             request.Address, request.OpeningBalance, request.Notes);
+        cycle.UpdateOpeningBalance(request.OpeningBalance);
         await db.SaveChangesAsync(ct);
-        return Map(entity);
+        var retainedCycles = await db.LedgerCycles.AsNoTracking()
+            .Where(item => item.ShopId == entity.ShopId && item.CustomerId == entity.Id &&
+                           item.ClosedAtUtc != null &&
+                           item.BalanceDisposition == LedgerBalanceDisposition.KeepPreviousBalance)
+            .ToListAsync(ct);
+        var retainedBalance = retainedCycles.Sum(item => item.ClosingBalance ?? 0);
+        return Map(entity, cycle, retainedBalance);
     }
     public async Task<bool> Handle(UpdateCustomerPhotoCommand request, CancellationToken ct)
     {
@@ -86,9 +125,15 @@ public sealed class CustomerHandlers(IApplicationDbContext db, ICurrentUser curr
         var entity = await db.Customers.FirstOrDefaultAsync(x => x.ShopId == current.ShopId && x.Id == request.Id, ct);
         if (entity is null) return DeleteCustomerResult.NotFound;
         if (await db.Transactions.AnyAsync(x => x.ShopId == current.ShopId && x.CustomerId == request.Id, ct) ||
-            await db.Payments.AnyAsync(x => x.ShopId == current.ShopId && x.CustomerId == request.Id, ct))
+            await db.Payments.AnyAsync(x => x.ShopId == current.ShopId && x.CustomerId == request.Id, ct) ||
+            await db.LedgerCycles.AnyAsync(x => x.ShopId == current.ShopId && x.CustomerId == request.Id &&
+                x.ClosedAtUtc != null, ct))
             return DeleteCustomerResult.HasHistory;
 
+        var emptyCycles = await db.LedgerCycles
+            .Where(x => x.ShopId == current.ShopId && x.CustomerId == request.Id)
+            .ToListAsync(ct);
+        db.LedgerCycles.RemoveRange(emptyCycles);
         db.Customers.Remove(entity);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -113,12 +158,24 @@ public sealed class CustomerHandlers(IApplicationDbContext db, ICurrentUser curr
 
         throw new InvalidOperationException("No customer ID is available.");
     }
-    private static CustomerDto Map(Customer x) =>
+    private async Task<CustomerLedgerCycle> GetActiveCycle(string customerId, CancellationToken ct) =>
+        await db.LedgerCycles.FirstOrDefaultAsync(x => x.ShopId == current.ShopId &&
+            x.CustomerId == customerId && x.ClosedAtUtc == null, ct)
+        ?? throw new InvalidOperationException($"Customer '{customerId}' has no active ledger cycle.");
+    private static Dictionary<string, decimal> GetRetainedBalances(
+        IEnumerable<CustomerLedgerCycle> cycles) =>
+        cycles.Where(cycle => cycle.ClosedAtUtc != null &&
+                              cycle.BalanceDisposition == LedgerBalanceDisposition.KeepPreviousBalance)
+            .GroupBy(cycle => cycle.CustomerId)
+            .ToDictionary(group => group.Key, group => group.Sum(cycle => cycle.ClosingBalance ?? 0));
+    private static CustomerDto Map(Customer x, CustomerLedgerCycle cycle, decimal retainedBalance) =>
         new(x.Id, x.Name, x.Mobile, x.SecondaryMobile, x.AdditionalMobile, x.PhotoUrl,
-            x.Address, x.OpeningBalance, x.Notes, x.Status, x.CreatedAtUtc);
-    private static CustomerDetailDto MapDetail(Customer x) =>
+            x.Address, x.OpeningBalance, x.Notes, x.Status, x.CreatedAtUtc, cycle.Id, cycle.CycleNumber,
+            cycle.StartedAtUtc, cycle.OpeningBalance, retainedBalance);
+    private static CustomerDetailDto MapDetail(Customer x, CustomerLedgerCycle cycle, decimal retainedBalance) =>
         new(x.Id, x.Name, x.Mobile, x.SecondaryMobile, x.AdditionalMobile, x.PhotoUrl,
-            x.Address, x.OpeningBalance, x.Notes, x.Status, x.CreatedAtUtc, x.UpdatedAtUtc);
+            x.Address, x.OpeningBalance, x.Notes, x.Status, x.CreatedAtUtc, x.UpdatedAtUtc, cycle.Id,
+            cycle.CycleNumber, cycle.StartedAtUtc, cycle.OpeningBalance, retainedBalance);
 }
 
 public sealed record GetTransactionsQuery(string? CustomerId = null, DateOnly? From = null, DateOnly? To = null)
@@ -147,27 +204,46 @@ public sealed class TransactionHandlers(IApplicationDbContext db, ICurrentUser c
     public async Task<TransactionDto> Handle(CreateTransactionCommand request, CancellationToken ct)
     {
         if (request.Items.Count == 0) throw new ArgumentException("At least one transaction item is required.");
-        if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId && x.ShopId == current.ShopId, ct))
-            throw new KeyNotFoundException("Customer not found.");
-        var entity = new KhataTransaction(current.ShopId!.Value, request.CustomerId, $"KH-{Guid.NewGuid():N}"[..15],
+        var shopId = current.ShopId ?? throw new UnauthorizedAccessException("An authenticated shop is required.");
+        await using var transaction = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var cycle = await db.LedgerCycles.FirstOrDefaultAsync(x => x.ShopId == shopId &&
+            x.CustomerId == request.CustomerId && x.ClosedAtUtc == null, ct);
+        if (cycle is null)
+        {
+            if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId && x.ShopId == shopId, ct))
+                throw new KeyNotFoundException("Customer not found.");
+            throw new DomainException("Customer has no active ledger cycle.");
+        }
+        var entity = new KhataTransaction(shopId, request.CustomerId, cycle.Id, $"KH-{Guid.NewGuid():N}"[..15],
             request.DateTimeUtc ?? DateTime.UtcNow, current.UserId ?? Guid.Empty, request.Notes);
         foreach (var item in request.Items) entity.AddItem(item.Description, item.Quantity, item.UnitPrice);
         db.Transactions.Add(entity); await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return Map(entity);
     }
     public async Task<bool> Handle(CancelTransactionCommand request, CancellationToken ct)
     {
+        await using var transaction = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var entity = await db.Transactions.FirstOrDefaultAsync(x => x.Id == request.Id && x.ShopId == current.ShopId, ct);
         if (entity is null) return false;
-        entity.Cancel(); await db.SaveChangesAsync(ct); return true;
+        await EnsureCycleOpen(entity.LedgerCycleId, ct);
+        entity.Cancel(); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return true;
     }
     public async Task<bool> Handle(RestoreTransactionCommand request, CancellationToken ct)
     {
+        await using var transaction = await db.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         var entity = await db.Transactions.FirstOrDefaultAsync(x => x.Id == request.Id && x.ShopId == current.ShopId, ct);
         if (entity is null) return false;
-        entity.Restore(); await db.SaveChangesAsync(ct); return true;
+        await EnsureCycleOpen(entity.LedgerCycleId, ct);
+        entity.Restore(); await db.SaveChangesAsync(ct); await transaction.CommitAsync(ct); return true;
     }
-    private static TransactionDto Map(KhataTransaction x) => new(x.Id, x.Reference, x.CustomerId, x.DateTimeUtc,
+    private async Task EnsureCycleOpen(Guid cycleId, CancellationToken ct)
+    {
+        if (await db.LedgerCycles.AnyAsync(x => x.Id == cycleId && x.ShopId == current.ShopId &&
+            x.ClosedAtUtc != null, ct))
+            throw new DomainException("Transactions in a closed ledger cycle cannot be modified.");
+    }
+    private static TransactionDto Map(KhataTransaction x) => new(x.Id, x.Reference, x.CustomerId, x.LedgerCycleId, x.DateTimeUtc,
         x.Items.Select(i => new TransactionItemDto(i.Description, i.Quantity, i.UnitPrice, i.Total)).ToList(),
         x.Total, x.Notes, x.CreatedBy, x.Status, x.Reversed);
 }
@@ -184,7 +260,8 @@ public sealed class PaymentHandlers(IApplicationDbContext db, ICurrentUser curre
         var query = db.Payments.AsNoTracking().Where(x => x.ShopId == current.ShopId);
         if (request.CustomerId is { } id) query = query.Where(x => x.CustomerId == id);
         return await query.OrderByDescending(x => x.DateTimeUtc)
-            .Select(x => new PaymentDto(x.Id, x.Reference, x.CustomerId, x.Amount, x.DateTimeUtc, x.Method, x.ReferenceNumber, x.Notes, x.CreatedBy))
+            .Select(x => new PaymentDto(x.Id, x.Reference, x.CustomerId, x.LedgerCycleId, x.Amount,
+                x.DateTimeUtc, x.Method, x.ReferenceNumber, x.Notes, x.CreatedBy))
             .ToListAsync(ct);
     }
     public async Task<PaymentDto> Handle(CreatePaymentCommand request, CancellationToken ct)
@@ -205,9 +282,15 @@ public sealed class PaymentHandlers(IApplicationDbContext db, ICurrentUser curre
             return Map(existing);
         }
 
-        if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId && x.ShopId == shopId, ct))
-            throw new KeyNotFoundException("Customer not found.");
-        var payment = new Payment(shopId, request.CustomerId, $"PM-{Guid.NewGuid():N}"[..15],
+        var cycle = await db.LedgerCycles.FirstOrDefaultAsync(x => x.ShopId == shopId &&
+            x.CustomerId == request.CustomerId && x.ClosedAtUtc == null, ct);
+        if (cycle is null)
+        {
+            if (!await db.Customers.AnyAsync(x => x.Id == request.CustomerId && x.ShopId == shopId, ct))
+                throw new KeyNotFoundException("Customer not found.");
+            throw new DomainException("Customer has no active ledger cycle.");
+        }
+        var payment = new Payment(shopId, request.CustomerId, cycle.Id, $"PM-{Guid.NewGuid():N}"[..15],
             request.Amount, request.DateTimeUtc, request.Method, current.UserId ?? Guid.Empty,
             request.ReferenceNumber, request.Notes, operationId);
         db.Payments.Add(payment);
@@ -217,7 +300,7 @@ public sealed class PaymentHandlers(IApplicationDbContext db, ICurrentUser curre
     }
 
     private static PaymentDto Map(Payment payment) =>
-        new(payment.Id, payment.Reference, payment.CustomerId, payment.Amount, payment.DateTimeUtc,
+        new(payment.Id, payment.Reference, payment.CustomerId, payment.LedgerCycleId, payment.Amount, payment.DateTimeUtc,
             payment.Method, payment.ReferenceNumber, payment.Notes, payment.CreatedBy);
 }
 
@@ -407,11 +490,43 @@ public sealed class ReportHandlers(IApplicationDbContext db, ICurrentUser curren
 {
     public async Task<IReadOnlyList<OutstandingDto>> Handle(GetOutstandingQuery request, CancellationToken ct)
     {
-        var customers = await db.Customers.AsNoTracking().Where(x => x.ShopId == current.ShopId && x.Status == RecordStatus.Active)
-            .Include(x => x.Transactions).Include(x => x.Payments).ToListAsync(ct);
-        return customers.Select(c => new OutstandingDto(c.Id, c.Name, c.Mobile,
-            c.OpeningBalance + c.Transactions.Where(t => t.Status == TransactionStatus.Completed).Sum(t => t.Total)
-            - c.Payments.Sum(p => p.Amount))).ToList();
+        var shopId = current.ShopId ?? throw new UnauthorizedAccessException("An authenticated shop is required.");
+        var customers = await db.Customers.AsNoTracking()
+            .Where(x => x.ShopId == current.ShopId && x.Status == RecordStatus.Active)
+            .ToListAsync(ct);
+        var customerIds = customers.Select(customer => customer.Id).ToArray();
+        var cycles = await db.LedgerCycles.AsNoTracking()
+            .Where(cycle => cycle.ShopId == shopId && customerIds.Contains(cycle.CustomerId))
+            .ToListAsync(ct);
+        var activeCycles = cycles.Where(cycle => cycle.ClosedAtUtc == null)
+            .ToDictionary(cycle => cycle.CustomerId);
+        var activeCycleIds = activeCycles.Values.Select(cycle => cycle.Id).ToArray();
+        var transactions = await db.Transactions.AsNoTracking().Include(transaction => transaction.Items)
+            .Where(transaction => transaction.ShopId == shopId && activeCycleIds.Contains(transaction.LedgerCycleId))
+            .ToListAsync(ct);
+        var purchases = transactions
+            .Where(transaction => transaction.Status == TransactionStatus.Completed && !transaction.Reversed)
+            .GroupBy(transaction => transaction.LedgerCycleId)
+            .ToDictionary(group => group.Key, group => group.Sum(transaction => transaction.Total));
+        var payments = await db.Payments.AsNoTracking()
+            .Where(payment => payment.ShopId == shopId && activeCycleIds.Contains(payment.LedgerCycleId))
+            .ToListAsync(ct);
+        var paymentTotals = payments.GroupBy(payment => payment.LedgerCycleId)
+            .ToDictionary(group => group.Key, group => group.Sum(payment => payment.Amount));
+        var retainedBalances = cycles
+            .Where(cycle => cycle.ClosedAtUtc != null &&
+                            cycle.BalanceDisposition == LedgerBalanceDisposition.KeepPreviousBalance)
+            .GroupBy(cycle => cycle.CustomerId)
+            .ToDictionary(group => group.Key, group => group.Sum(cycle => cycle.ClosingBalance ?? 0));
+
+        return customers.Select(customer =>
+        {
+            if (!activeCycles.TryGetValue(customer.Id, out var cycle))
+                throw new InvalidOperationException($"Customer '{customer.Id}' has no active ledger cycle.");
+            return new OutstandingDto(customer.Id, customer.Name, customer.Mobile,
+                retainedBalances.GetValueOrDefault(customer.Id) + cycle.OpeningBalance +
+                purchases.GetValueOrDefault(cycle.Id) - paymentTotals.GetValueOrDefault(cycle.Id));
+        }).ToList();
     }
     public async Task<ReportSummaryDto> Handle(GetDailySummaryQuery request, CancellationToken ct)
     {

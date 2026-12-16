@@ -14,6 +14,10 @@ public sealed class GetPaymentLedgerQueryHandler(IApplicationDbContext db, ICurr
         var customer = await db.Customers.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == query.CustomerId && x.ShopId == current.ShopId, ct)
             ?? throw new KeyNotFoundException($"Customer '{query.CustomerId}' was not found.");
+        var cycle = await db.LedgerCycles.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.ShopId == current.ShopId &&
+                x.CustomerId == customer.Id && x.ClosedAtUtc == null, ct)
+            ?? throw new InvalidOperationException($"Customer '{customer.Id}' has no active ledger cycle.");
 
         var dateFrom = query.DateFrom.HasValue
             ? DateTime.SpecifyKind(query.DateFrom.Value.Date, DateTimeKind.Utc)
@@ -23,7 +27,7 @@ public sealed class GetPaymentLedgerQueryHandler(IApplicationDbContext db, ICurr
             : (DateTime?)null;
 
         var paymentQuery = db.Payments.AsNoTracking()
-            .Where(x => x.ShopId == current.ShopId && x.CustomerId == query.CustomerId);
+            .Where(x => x.ShopId == current.ShopId && x.LedgerCycleId == cycle.Id);
         if (dateFrom.HasValue)
             paymentQuery = paymentQuery.Where(x => x.DateTimeUtc >= dateFrom.Value);
         if (dateToExclusive.HasValue)
@@ -51,23 +55,27 @@ public sealed class GetPaymentLedgerQueryHandler(IApplicationDbContext db, ICurr
         var averagePayment = paymentCount == 0 ? 0 : totalPaid / paymentCount;
         var lastPaymentDate = paymentCount == 0 ? (DateTime?)null : payments.Max(x => x.DateTimeUtc);
 
-        var transactionTotal = await db.Transactions.AsNoTracking()
+        var transactions = await db.Transactions.AsNoTracking().Include(x => x.Items)
             .Where(x => x.ShopId == current.ShopId &&
-                        x.CustomerId == query.CustomerId &&
+                        x.LedgerCycleId == cycle.Id &&
                         x.Status == TransactionStatus.Completed &&
                         !x.Reversed)
-            .SelectMany(x => x.Items)
-            .SumAsync(x => (decimal?)x.Total, ct) ?? 0;
-        var allPaymentTotal = await db.Payments.AsNoTracking()
-            .Where(x => x.ShopId == current.ShopId && x.CustomerId == query.CustomerId)
-            .SumAsync(x => (decimal?)x.Amount, ct) ?? 0;
-        var currentOutstanding = customer.OpeningBalance + transactionTotal - allPaymentTotal;
+            .ToListAsync(ct);
+        var transactionTotal = transactions.Sum(transaction => transaction.Total);
+        var allPayments = await db.Payments.AsNoTracking()
+            .Where(x => x.ShopId == current.ShopId && x.LedgerCycleId == cycle.Id)
+            .ToListAsync(ct);
+        var allPaymentTotal = allPayments.Sum(payment => payment.Amount);
+        var currentOutstanding = cycle.OpeningBalance + transactionTotal - allPaymentTotal;
 
         return new PaymentLedgerDto(
             customer.Id,
             customer.Name,
             customer.Mobile,
-            customer.OpeningBalance,
+            cycle.Id,
+            cycle.CycleNumber,
+            cycle.StartedAtUtc,
+            cycle.OpeningBalance,
             currentOutstanding,
             totalPaid,
             paymentCount,

@@ -171,6 +171,7 @@ export class ReceivePaymentComponent implements OnInit {
         id: saved.id,
         reference: saved.reference,
         customerId: saved.customerId,
+        ledgerCycleId: saved.ledgerCycleId,
         amount: saved.amount,
         dateTime: saved.dateTimeUtc,
         method,

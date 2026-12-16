@@ -8,6 +8,7 @@ import { toPaisa, fromPaisa, todayISO } from '../utils/formatters';
 export interface LedgerEntry {
   date: string; reference: string; description: string; debit: number; credit: number;
   type: 'opening'|'credit'|'payment'; runningBalance?: number; txnId?: string; payId?: string;
+  affectsBalance?: boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -16,9 +17,15 @@ export class CalcService {
   customerBalance(customerId: string): number {
     const customer = this.data.getCustomers().find(c => c.id === customerId);
     if (!customer) return 0;
-    let balance = toPaisa(customer.openingBalance);
-    for (const tx of this.data.getTransactions()) if (tx.customerId === customerId && tx.status === 'Completed' && !tx.reversed) balance += toPaisa(tx.total);
-    for (const pay of this.data.getPayments()) if (pay.customerId === customerId && pay.status === 'Completed') balance -= toPaisa(pay.amount);
+    const cycleId = customer.currentLedgerCycleId;
+    let balance = toPaisa(customer.retainedPreviousBalance || 0)
+      + toPaisa(cycleId ? customer.currentLedgerOpeningBalance ?? 0 : customer.openingBalance);
+    for (const tx of this.data.getTransactions()) if (tx.customerId === customerId &&
+      (!cycleId || tx.ledgerCycleId === cycleId) && tx.status === 'Completed' && !tx.reversed)
+      balance += toPaisa(tx.total);
+    for (const pay of this.data.getPayments()) if (pay.customerId === customerId &&
+      (!cycleId || pay.ledgerCycleId === cycleId) && pay.status === 'Completed')
+      balance -= toPaisa(pay.amount);
     return fromPaisa(balance);
   }
   totalOutstanding(): number {
@@ -32,16 +39,21 @@ export class CalcService {
   todaysPaymentTotal(): number { return this.todaysPayments().filter(p => p.status === 'Completed').reduce((sum,p) => sum + toPaisa(p.amount), 0) / 100; }
   customerLedger(customerId: string): { entries: LedgerEntry[], summary: { opening:number, totalDebit:number, totalCredit:number, current:number }, customer: Customer | undefined } {
     const customer = this.data.getCustomers().find(c => c.id === customerId);
-    let running = toPaisa(customer?.openingBalance || 0);
+    const cycleId = customer?.currentLedgerCycleId;
+    const openingBalance = cycleId ? customer?.currentLedgerOpeningBalance ?? 0 : customer?.openingBalance ?? 0;
+    let running = toPaisa(openingBalance);
     let totalDebit = 0, totalCredit = 0;
     const entries: LedgerEntry[] = [];
-    if (customer) entries.push({ date: customer.createdDate, reference: 'OPEN', description: 'Opening Balance', debit: customer.openingBalance, credit: 0, type: 'opening', runningBalance: fromPaisa(running) });
+    if (customer) entries.push({ date: customer.currentLedgerStartedAtUtc || customer.createdDate, reference: 'OPEN',
+      description: 'Opening Balance', debit: openingBalance, credit: 0, type: 'opening', runningBalance: fromPaisa(running) });
     const events: Array<{date:string; entry:LedgerEntry}> = [];
     for (const tx of this.data.getTransactions()) {
-      if (tx.customerId === customerId && tx.status === 'Completed' && !tx.reversed) events.push({ date:tx.dateTime, entry:{ date:tx.dateTime, reference:tx.reference, description:tx.items.map(i => i.desc).join(', ') || 'Khata entry', debit:tx.total, credit:0, type:'credit', txnId:tx.id }});
+      if (tx.customerId === customerId && (!cycleId || tx.ledgerCycleId === cycleId) &&
+          tx.status === 'Completed' && !tx.reversed) events.push({ date:tx.dateTime, entry:{ date:tx.dateTime, reference:tx.reference, description:tx.items.map(i => i.desc).join(', ') || 'Khata entry', debit:tx.total, credit:0, type:'credit', txnId:tx.id }});
     }
     for (const pay of this.data.getPayments()) {
-      if (pay.customerId === customerId && pay.status === 'Completed') events.push({ date:pay.dateTime, entry:{ date:pay.dateTime, reference:pay.reference, description:pay.method, debit:0, credit:pay.amount, type:'payment', payId:pay.id }});
+      if (pay.customerId === customerId && (!cycleId || pay.ledgerCycleId === cycleId) &&
+          pay.status === 'Completed') events.push({ date:pay.dateTime, entry:{ date:pay.dateTime, reference:pay.reference, description:pay.method, debit:0, credit:pay.amount, type:'payment', payId:pay.id }});
     }
     events.sort((a,b) => a.date.localeCompare(b.date));
     for (const event of events) {
@@ -50,12 +62,15 @@ export class CalcService {
       event.entry.runningBalance = fromPaisa(running);
       entries.push(event.entry);
     }
-    return { entries, summary:{ opening:customer?.openingBalance || 0, totalDebit:fromPaisa(totalDebit), totalCredit:fromPaisa(totalCredit), current:fromPaisa(running) }, customer };
+    return { entries, summary:{ opening:openingBalance, totalDebit:fromPaisa(totalDebit), totalCredit:fromPaisa(totalCredit), current:fromPaisa(running) }, customer };
   }
   lastTxDate(customerId: string): string | null {
+    const cycleId = this.data.getCustomers().find(c => c.id === customerId)?.currentLedgerCycleId;
     const dates = [
-      ...this.data.getTransactions().filter(t => t.customerId === customerId).map(t => t.dateTime),
-      ...this.data.getPayments().filter(p => p.customerId === customerId).map(p => p.dateTime),
+      ...this.data.getTransactions().filter(t => t.customerId === customerId &&
+        (!cycleId || t.ledgerCycleId === cycleId)).map(t => t.dateTime),
+      ...this.data.getPayments().filter(p => p.customerId === customerId &&
+        (!cycleId || p.ledgerCycleId === cycleId)).map(p => p.dateTime),
     ].sort();
     return dates.length ? dates[dates.length-1] : null;
   }
