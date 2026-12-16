@@ -4,6 +4,8 @@ import { Customer } from '../../../core/models/customer.model';
 import { Payment } from '../../../core/models/payment.model';
 import { Transaction } from '../../../core/models/transaction.model';
 import { DataService } from '../../../core/services/data.service';
+import { CustomerLedgerService } from '../../../core/services/customer-ledger.service';
+import { CalcService } from '../../../core/services/calc.service';
 import { StorageService } from '../../../core/services/storage.service';
 import { LedgerComponent } from './ledger.component';
 
@@ -21,6 +23,7 @@ describe('LedgerComponent', () => {
       imports: [LedgerComponent],
       providers: [
         StorageService,
+        { provide: CustomerLedgerService, useValue: { getLedger: () => new Promise(() => undefined) } },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => 'NK000001' } } } },
       ],
     }).compileComponents();
@@ -49,6 +52,7 @@ describe('LedgerComponent', () => {
       imports: [LedgerComponent],
       providers: [
         StorageService,
+        { provide: CustomerLedgerService, useValue: { getLedger: () => new Promise(() => undefined) } },
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => 'NK000001' } } } },
       ],
     }).compileComponents();
@@ -71,6 +75,45 @@ describe('LedgerComponent', () => {
       totalCredit: 500,
       current: 1250,
     });
+    fixture.destroy();
+  });
+
+  it('calculates only the selected customer active cycle balance', async () => {
+    await TestBed.configureTestingModule({
+      imports: [LedgerComponent],
+      providers: [
+        StorageService,
+        { provide: CustomerLedgerService, useValue: { getLedger: () => new Promise(() => undefined) } },
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: { get: () => 'NK000001' } } } },
+      ],
+    }).compileComponents();
+
+    const data = TestBed.inject(DataService);
+    data.saveCustomers([{
+      ...customer,
+      openingBalance: 3000,
+      currentLedgerCycleId: 'cycle-current',
+      currentLedgerCycleNumber: 2,
+      currentLedgerStartedAtUtc: '2026-02-01T00:00:00Z',
+      currentLedgerOpeningBalance: 250,
+      retainedPreviousBalance: 200,
+    }]);
+    data.saveTransactions([
+      { ...transactions[0], ledgerCycleId: 'cycle-previous' },
+      { ...transactions[1], ledgerCycleId: 'cycle-current' },
+    ]);
+    data.savePayments([{ ...payment, ledgerCycleId: 'cycle-current' }]);
+
+    const fixture = TestBed.createComponent(LedgerComponent);
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.summary).toEqual({
+      opening: 250,
+      totalDebit: 100,
+      totalCredit: 500,
+      current: -150,
+    });
+    expect(TestBed.inject(CalcService).customerBalance(customer.id)).toBe(50);
     fixture.destroy();
   });
 });

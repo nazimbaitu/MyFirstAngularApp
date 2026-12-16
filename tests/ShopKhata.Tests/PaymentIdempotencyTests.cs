@@ -23,8 +23,10 @@ public sealed class PaymentIdempotencyTests
 
         var shop = new Shop("Test shop");
         var customer = new Customer("NK000001", shop.Id, "Customer one", "5550001", 500, RecordStatus.Active);
+        var cycle = new CustomerLedgerCycle(shop.Id, customer.Id, 1, DateTime.UtcNow, 500);
         db.Shops.Add(shop);
         db.Customers.Add(customer);
+        db.LedgerCycles.Add(cycle);
         await db.SaveChangesAsync();
 
         var handler = new PaymentHandlers(db, new TestCurrentUser(shop.Id));

@@ -4,15 +4,19 @@ namespace ShopKhata.Application.Contracts;
 
 public sealed record CustomerDto(string Id, string Name, string Mobile, string? SecondaryMobile,
     string? AdditionalMobile, string? PhotoUrl, string? Address, decimal OpeningBalance,
-    string? Notes, RecordStatus Status, DateTime CreatedAtUtc);
+    string? Notes, RecordStatus Status, DateTime CreatedAtUtc, Guid CurrentLedgerCycleId,
+    int CurrentLedgerCycleNumber, DateTime CurrentLedgerStartedAtUtc, decimal CurrentLedgerOpeningBalance,
+    decimal RetainedPreviousBalance);
 public sealed record CustomerDetailDto(string Id, string Name, string Mobile, string? SecondaryMobile,
     string? AdditionalMobile, string? PhotoUrl, string? Address, decimal OpeningBalance,
-    string? Notes, RecordStatus Status, DateTime CreatedAtUtc, DateTime UpdatedAtUtc);
+    string? Notes, RecordStatus Status, DateTime CreatedAtUtc, DateTime UpdatedAtUtc,
+    Guid CurrentLedgerCycleId, int CurrentLedgerCycleNumber, DateTime CurrentLedgerStartedAtUtc,
+    decimal CurrentLedgerOpeningBalance, decimal RetainedPreviousBalance);
 public sealed record TransactionItemDto(string Description, decimal Quantity, decimal UnitPrice, decimal Total);
-public sealed record TransactionDto(Guid Id, string Reference, string CustomerId, DateTime DateTimeUtc,
+public sealed record TransactionDto(Guid Id, string Reference, string CustomerId, Guid LedgerCycleId, DateTime DateTimeUtc,
     IReadOnlyList<TransactionItemDto> Items, decimal Total, string? Notes, Guid CreatedBy,
     TransactionStatus Status, bool Reversed);
-public sealed record PaymentDto(Guid Id, string Reference, string CustomerId, decimal Amount,
+public sealed record PaymentDto(Guid Id, string Reference, string CustomerId, Guid LedgerCycleId, decimal Amount,
     DateTime DateTimeUtc, PaymentMethod Method, string? ReferenceNumber, string? Notes, Guid CreatedBy);
 public sealed record EmployeeDto(Guid Id, string Name, string UserName, string? Mobile, EmployeeRole Role,
     RecordStatus Status, DateTime CreatedAtUtc);

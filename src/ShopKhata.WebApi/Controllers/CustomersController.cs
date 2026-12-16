@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Logging;
 using ShopKhata.Application.Contracts;
 using ShopKhata.Application.Features;
+using ShopKhata.Application.Features.CustomerLedger;
 using ShopKhata.Domain.Enums;
 using System.Text.RegularExpressions;
 
@@ -25,6 +26,18 @@ public sealed class CustomersController(IMediator mediator, IWebHostEnvironment 
         var result = await mediator.Send(new GetCustomerQuery(id), ct);
         return result is null ? NotFound() : Ok(result);
     }
+
+    [HttpGet("{id}/ledger")]
+    public Task<CustomerLedgerReportDto> GetLedger(string id, [FromQuery] Guid? cycleId,
+        [FromQuery] bool completeHistory, CancellationToken ct) =>
+        mediator.Send(new GetCustomerLedgerQuery(id, cycleId, completeHistory), ct);
+
+    [HttpPost("{id}/ledger/close")]
+    public Task<CloseCustomerLedgerCycleResultDto> CloseLedger(string id,
+        [FromBody] CloseCustomerLedgerCycleInput input, CancellationToken ct) =>
+        mediator.Send(new CloseCustomerLedgerCycleCommand(id, input.CarryForwardBalance
+            ? LedgerBalanceDisposition.CarryForwardBalance
+            : LedgerBalanceDisposition.KeepPreviousBalance), ct);
 
     [HttpPost]
     public async Task<ActionResult<CustomerDto>> Create(CustomerInput input, CancellationToken ct)
@@ -124,3 +137,4 @@ public sealed record CustomerInput(string Name, string Mobile, string? Secondary
     string? AdditionalMobile = null, string? Address = null, decimal? OpeningBalance = null,
     RecordStatus? Status = null, string? Notes = null);
 public sealed record CustomerPhotoUploadResult(string PhotoUrl);
+public sealed record CloseCustomerLedgerCycleInput(bool CarryForwardBalance);

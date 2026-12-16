@@ -21,11 +21,15 @@ public sealed class PersistenceTests
         shop.EnsureSettings();
         var customer = new Customer("NK000001", shop.Id, "A. Customer", "5551234", 10, RecordStatus.Active,
             secondaryMobile: "5554321", additionalMobile: "5559876");
-        var transaction = new KhataTransaction(shop.Id, customer.Id, "KH-TEST", DateTime.UtcNow, Guid.NewGuid());
+        var cycle = new CustomerLedgerCycle(shop.Id, customer.Id, 1, DateTime.UtcNow, 10);
+        var transaction = new KhataTransaction(shop.Id, customer.Id, cycle.Id, "KH-TEST",
+            DateTime.UtcNow, Guid.NewGuid());
         transaction.AddItem("Rice", 2, 1.25m);
-        var payment = new Payment(shop.Id, customer.Id, "PM-TEST", 5, DateTime.UtcNow, PaymentMethod.Cash, Guid.NewGuid());
+        var payment = new Payment(shop.Id, customer.Id, cycle.Id, "PM-TEST", 5, DateTime.UtcNow,
+            PaymentMethod.Cash, Guid.NewGuid());
         db.Shops.Add(shop);
         db.Customers.Add(customer);
+        db.LedgerCycles.Add(cycle);
         db.Transactions.Add(transaction);
         db.Payments.Add(payment);
         await db.SaveChangesAsync();
@@ -38,6 +42,7 @@ public sealed class PersistenceTests
         Assert.Equal("NK000001", savedCustomer.Id);
         Assert.Equal("5554321", savedCustomer.SecondaryMobile);
         Assert.Equal("5559876", savedCustomer.AdditionalMobile);
+        Assert.Equal(cycle.Id, saved.LedgerCycleId);
         db.Customers.Add(new Customer("NK000002", shop.Id, "Another Customer", "5551234", 0, RecordStatus.Active));
         await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
     }

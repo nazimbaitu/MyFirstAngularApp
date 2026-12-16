@@ -8,6 +8,7 @@ export interface Transaction {
   id: string;
   reference: string;
   customerId: string;
+  ledgerCycleId?: string;
   dateTime: string;
   items: KhataItem[];
   total: number;

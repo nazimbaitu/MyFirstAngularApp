@@ -12,6 +12,7 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
     public DbSet<Shop> Shops => Set<Shop>();
     public DbSet<ShopSettings> ShopSettings => Set<ShopSettings>();
     public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerLedgerCycle> LedgerCycles => Set<CustomerLedgerCycle>();
     public DbSet<KhataTransaction> Transactions => Set<KhataTransaction>();
     public DbSet<TransactionItem> TransactionItems => Set<TransactionItem>();
     public DbSet<Payment> Payments => Set<Payment>();
@@ -57,6 +58,21 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
             b.HasIndex(x => x.Mobile).IsUnique();
             b.HasOne<Shop>().WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Cascade);
         });
+        modelBuilder.Entity<CustomerLedgerCycle>(b =>
+        {
+            b.ToTable("CustomerLedgerCycles"); b.HasKey(x => x.Id);
+            b.Property(x => x.CustomerId).HasMaxLength(20).IsRequired();
+            b.Property(x => x.CycleNumber).IsRequired();
+            b.Property(x => x.StartedAtUtc).IsRequired();
+            b.Property(x => x.OpeningBalance).HasPrecision(18, 2);
+            b.Property(x => x.ClosingBalance).HasPrecision(18, 2);
+            b.Property(x => x.BalanceDisposition).HasConversion<string>().HasMaxLength(32);
+            b.HasIndex(x => new { x.ShopId, x.CustomerId, x.CycleNumber }).IsUnique();
+            b.HasIndex(x => new { x.ShopId, x.CustomerId }).IsUnique().HasFilter("[ClosedAtUtc] IS NULL");
+            b.HasOne(x => x.Customer).WithMany(x => x.LedgerCycles)
+                .HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<Shop>().WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Cascade);
+        });
         modelBuilder.Entity<KhataTransaction>(b =>
         {
             b.ToTable("Transactions"); b.HasKey(x => x.Id);
@@ -66,6 +82,8 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
             b.HasIndex(x => new { x.ShopId, x.Reference }).IsUnique();
             b.HasIndex(x => new { x.ShopId, x.DateTimeUtc });
             b.HasOne(x => x.Customer).WithMany(x => x.Transactions).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(x => x.LedgerCycle).WithMany(x => x.Transactions)
+                .HasForeignKey(x => x.LedgerCycleId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Shop>().WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Cascade);
             b.HasMany(x => x.Items).WithOne(x => x.Transaction).HasForeignKey(x => x.TransactionId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -87,6 +105,8 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
             b.HasIndex(x => new { x.ShopId, x.OperationId }).IsUnique().HasFilter("[OperationId] IS NOT NULL");
             b.HasIndex(x => new { x.ShopId, x.DateTimeUtc });
             b.HasOne(x => x.Customer).WithMany(x => x.Payments).HasForeignKey(x => x.CustomerId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne(x => x.LedgerCycle).WithMany(x => x.Payments)
+                .HasForeignKey(x => x.LedgerCycleId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<Shop>().WithMany().HasForeignKey(x => x.ShopId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<Employee>(b =>

@@ -10,6 +10,7 @@ public interface IApplicationDbContext
     DbSet<Shop> Shops { get; }
     DbSet<ShopSettings> ShopSettings { get; }
     DbSet<Customer> Customers { get; }
+    DbSet<CustomerLedgerCycle> LedgerCycles { get; }
     DbSet<KhataTransaction> Transactions { get; }
     DbSet<TransactionItem> TransactionItems { get; }
     DbSet<Payment> Payments { get; }

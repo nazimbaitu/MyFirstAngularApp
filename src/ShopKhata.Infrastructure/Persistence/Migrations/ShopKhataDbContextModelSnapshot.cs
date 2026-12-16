@@ -86,6 +86,61 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                     b.ToTable("Customers", (string)null);
                 });
 
+            modelBuilder.Entity("ShopKhata.Domain.Entities.CustomerLedgerCycle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BalanceDisposition")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("ClosingBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("CustomerId")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("CycleNumber")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("OpeningBalance")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ShopId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("ShopId", "CustomerId")
+                        .IsUnique()
+                        .HasFilter("[ClosedAtUtc] IS NULL");
+
+                    b.HasIndex("ShopId", "CustomerId", "CycleNumber")
+                        .IsUnique();
+
+                    b.ToTable("CustomerLedgerCycles", (string)null);
+                });
+
             modelBuilder.Entity("ShopKhata.Domain.Entities.Employee", b =>
                 {
                     b.Property<Guid>("Id")
@@ -152,6 +207,9 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("DateTimeUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid>("LedgerCycleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Notes")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -178,6 +236,8 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("LedgerCycleId");
 
                     b.HasIndex("ShopId", "DateTimeUtc");
 
@@ -210,6 +270,9 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                     b.Property<DateTime>("DateTimeUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<Guid>("LedgerCycleId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Method")
                         .IsRequired()
                         .HasMaxLength(24)
@@ -241,6 +304,8 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("LedgerCycleId");
 
                     b.HasIndex("ShopId", "DateTimeUtc");
 
@@ -450,6 +515,23 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ShopKhata.Domain.Entities.CustomerLedgerCycle", b =>
+                {
+                    b.HasOne("ShopKhata.Domain.Entities.Customer", "Customer")
+                        .WithMany("LedgerCycles")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ShopKhata.Domain.Entities.Shop", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+                });
+
             modelBuilder.Entity("ShopKhata.Domain.Entities.Employee", b =>
                 {
                     b.HasOne("ShopKhata.Domain.Entities.Shop", null)
@@ -467,20 +549,9 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
-                    b.HasOne("ShopKhata.Domain.Entities.Shop", null)
-                        .WithMany()
-                        .HasForeignKey("ShopId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
-
-                    b.Navigation("Customer");
-                });
-
-            modelBuilder.Entity("ShopKhata.Domain.Entities.Payment", b =>
-                {
-                    b.HasOne("ShopKhata.Domain.Entities.Customer", "Customer")
-                        .WithMany("Payments")
-                        .HasForeignKey("CustomerId")
+                    b.HasOne("ShopKhata.Domain.Entities.CustomerLedgerCycle", "LedgerCycle")
+                        .WithMany("Transactions")
+                        .HasForeignKey("LedgerCycleId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
@@ -491,6 +562,33 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Customer");
+
+                    b.Navigation("LedgerCycle");
+                });
+
+            modelBuilder.Entity("ShopKhata.Domain.Entities.Payment", b =>
+                {
+                    b.HasOne("ShopKhata.Domain.Entities.Customer", "Customer")
+                        .WithMany("Payments")
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ShopKhata.Domain.Entities.CustomerLedgerCycle", "LedgerCycle")
+                        .WithMany("Payments")
+                        .HasForeignKey("LedgerCycleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ShopKhata.Domain.Entities.Shop", null)
+                        .WithMany()
+                        .HasForeignKey("ShopId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Customer");
+
+                    b.Navigation("LedgerCycle");
                 });
 
             modelBuilder.Entity("ShopKhata.Domain.Entities.ShopNotification", b =>
@@ -532,6 +630,15 @@ namespace ShopKhata.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("ShopKhata.Domain.Entities.Customer", b =>
+                {
+                    b.Navigation("LedgerCycles");
+
+                    b.Navigation("Payments");
+
+                    b.Navigation("Transactions");
+                });
+
+            modelBuilder.Entity("ShopKhata.Domain.Entities.CustomerLedgerCycle", b =>
                 {
                     b.Navigation("Payments");
 

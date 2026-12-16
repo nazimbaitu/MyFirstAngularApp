@@ -8,6 +8,7 @@ interface ApiPayment {
   id: string;
   reference: string;
   customerId: string;
+  ledgerCycleId: string;
   amount: number;
   dateTimeUtc: string;
   method: number | string;
@@ -58,6 +59,11 @@ export class DataSyncService {
       photoUrl: x.photoUrl,
       address: x.address,
       openingBalance: x.openingBalance,
+      currentLedgerCycleId: x.currentLedgerCycleId,
+      currentLedgerCycleNumber: x.currentLedgerCycleNumber,
+      currentLedgerStartedAtUtc: x.currentLedgerStartedAtUtc,
+      currentLedgerOpeningBalance: x.currentLedgerOpeningBalance,
+      retainedPreviousBalance: x.retainedPreviousBalance,
       notes: x.notes,
       createdDate: x.createdAtUtc,
       status: x.status === 1 || x.status === 'Inactive' ? 'Inactive' : 'Active',
@@ -66,6 +72,7 @@ export class DataSyncService {
       id: x.id,
       reference: x.reference,
       customerId: x.customerId,
+      ledgerCycleId: x.ledgerCycleId,
       dateTime: x.dateTimeUtc,
       items: x.items.map((item: any) => ({
         desc: item.description,
@@ -130,6 +137,7 @@ export class DataSyncService {
       id: payment.id,
       reference: payment.reference,
       customerId: payment.customerId,
+      ledgerCycleId: payment.ledgerCycleId,
       amount: payment.amount,
       dateTime: payment.dateTimeUtc,
       method,
