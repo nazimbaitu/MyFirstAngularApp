@@ -11,6 +11,8 @@ public sealed class ShopSettings : Entity
     public string? Address { get; private set; }
     public string? ReceiptFooter { get; private set; }
     public string? WhatsAppPaymentTemplate { get; private set; }
+    public string? LogoUrl { get; private set; }
+    public string? OwnerPhotoUrl { get; private set; }
 
     public void Update(string currency, string? address, string? receiptFooter, string? whatsAppPaymentTemplate = null)
     {
@@ -22,6 +24,19 @@ public sealed class ShopSettings : Entity
         Address = address?.Trim();
         ReceiptFooter = receiptFooter?.Trim();
         WhatsAppPaymentTemplate = whatsAppPaymentTemplate?.Trim();
+        Touch();
+    }
+
+    public void UpdateImage(string imageType, string imageUrl)
+    {
+        if (string.IsNullOrWhiteSpace(imageUrl) || imageUrl.Length > 500)
+            throw new DomainException("A valid image URL is required.");
+        if (imageType == "logo")
+            LogoUrl = imageUrl;
+        else if (imageType == "owner-photo")
+            OwnerPhotoUrl = imageUrl;
+        else
+            throw new DomainException("Unsupported shop image type.");
         Touch();
     }
 }

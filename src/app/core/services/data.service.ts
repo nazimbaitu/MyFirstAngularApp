@@ -17,7 +17,7 @@ const KEYS = {
 @Injectable({ providedIn: 'root' })
 export class DataService {
   private storage = inject(StorageService);
-  getSettings(): ShopSettings { return this.storage.get(KEYS.SETTINGS, { shopName:'', ownerName:'', logo:'', mobile:'', address:'', currency:'', receiptFooter:'', whatsAppPaymentTemplate:'' }); }
+  getSettings(): ShopSettings { return this.storage.get(KEYS.SETTINGS, { shopName:'', ownerName:'', logo:'', ownerPhotoUrl:'', mobile:'', address:'', currency:'', receiptFooter:'', whatsAppPaymentTemplate:'' }); }
   saveSettings(s: ShopSettings): void { this.storage.set(KEYS.SETTINGS, s); }
   getReceiptSettings(): ReceiptSettings { return this.storage.get(KEYS.RECEIPT, { showMobile:false, showAddress:false, showFooter:false }); }
   saveReceiptSettings(s: ReceiptSettings): void { this.storage.set(KEYS.RECEIPT, s); }
@@ -42,4 +42,10 @@ export class DataService {
   saveEmployees(list: Employee[]): void { this.storage.set(KEYS.EMPLOYEES, list); }
   getNotifications(): AppNotification[] { return this.storage.get(KEYS.NOTIFICATIONS, []); }
   saveNotifications(list: AppNotification[]): void { this.storage.set(KEYS.NOTIFICATIONS, list); }
+  clearSessionData(): void {
+    [
+      KEYS.SETTINGS, KEYS.CUSTOMERS, KEYS.TRANSACTIONS, KEYS.PAYMENTS,
+      KEYS.EMPLOYEES, KEYS.NOTIFICATIONS, KEYS.PROFILE,
+    ].forEach(key => this.storage.remove(key));
+  }
 }

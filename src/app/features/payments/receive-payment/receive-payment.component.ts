@@ -190,6 +190,16 @@ export class ReceivePaymentComponent implements OnInit {
       this.notifications.add('payment', 'Payment Received',
         `Payment of ${fmtAmount(payment.amount)} received from ${customer.name}.`);
       this.toast.show('Payment Received', 'Payment saved to the database', 'success');
+      try {
+        const navigated = await this.router.navigate(['/payments/ledger'], {
+          queryParams: { customer: customer.id },
+        });
+        if (!navigated) {
+          this.toast.show('Ledger Navigation Failed', 'Payment was saved, but the payment ledger could not be opened.', 'error');
+        }
+      } catch (error: unknown) {
+        this.toast.show('Ledger Navigation Failed', error instanceof Error ? error.message : 'Payment was saved, but the payment ledger could not be opened.', 'error');
+      }
       this.modal.open({
         title: 'Payment Recorded',
         body: `<div class="success-panel"><i class="fas fa-circle-check sp-icon"></i><h3>${esc(payment.reference)}</h3><p>${fmtAmount(payment.amount)}</p></div>`,

@@ -7,11 +7,12 @@ import { NotificationService } from '../../../core/services/notification.service
 import { ToastService } from '../../../core/services/toast.service';
 import { Employee } from '../../../core/models/employee.model';
 import { esc, fmtDate } from '../../../core/utils/formatters';
+import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
 
 @Component({
   selector: 'app-employee-list',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, ExpandableTextComponent],
   template: `
 <div class="page-head">
   <h1>Employees</h1>
@@ -26,8 +27,8 @@ import { esc, fmtDate } from '../../../core/utils/formatters';
       @for (employee of employees; track employee.id) {
         <tr>
           <td>{{ employee.id }}</td>
-          <td>{{ employee.name }}</td>
-          <td>{{ employee.username }}</td>
+          <td><app-expandable-text [text]="employee.name" [limit]="32"></app-expandable-text></td>
+          <td><app-expandable-text [text]="employee.username" [limit]="24"></app-expandable-text></td>
           <td>{{ employee.mobile || '—' }}</td>
           <td>
             <span class="pill" [class.pill-admin]="employee.role === 'Owner / Admin'" [class.pill-cashier]="employee.role === 'Employee / Cashier'">

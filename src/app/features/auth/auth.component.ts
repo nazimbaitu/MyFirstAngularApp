@@ -2,6 +2,7 @@ import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
+import { DataSyncService } from '../../core/services/data-sync.service';
 
 @Component({
   selector: 'app-auth',
@@ -66,6 +67,7 @@ export class AuthComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly dataSync = inject(DataSyncService);
 
   checking = true;
   loading = false;
@@ -129,10 +131,13 @@ export class AuthComponent implements OnInit {
         await this.api.login(this.userName.trim(), this.password);
       }
 
+      this.dataSync.clearSession();
       const returnUrl = this.route.snapshot.queryParamMap.get('returnUrl');
-      await this.router.navigateByUrl(
-        returnUrl?.startsWith('/') && returnUrl !== '/auth' ? returnUrl : '/dashboard',
-      );
+      const next = returnUrl?.startsWith('/') && !returnUrl.startsWith('//') &&
+        !returnUrl.startsWith('/auth') && !returnUrl.startsWith('/welcome')
+        ? returnUrl
+        : '/dashboard';
+      await this.router.navigate(['/welcome'], { queryParams: { next } });
     } catch (error) {
       this.error = error instanceof Error ? error.message : 'Authentication failed.';
     } finally {

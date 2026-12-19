@@ -15,4 +15,18 @@ public sealed class ShopSettingsTests
         Assert.Equal("Payment for {customerName}", settings.WhatsAppPaymentTemplate);
         Assert.Throws<DomainException>(() => settings.Update("PKR", null, null, new string('x', 1001)));
     }
+
+    [Fact]
+    public void Shop_image_urls_are_stored_by_type_and_validated()
+    {
+        var settings = new ShopSettings(Guid.NewGuid());
+
+        settings.UpdateImage("logo", "/uploads/shops/shop/logo.png");
+        settings.UpdateImage("owner-photo", "/uploads/shops/shop/owner.png");
+
+        Assert.Equal("/uploads/shops/shop/logo.png", settings.LogoUrl);
+        Assert.Equal("/uploads/shops/shop/owner.png", settings.OwnerPhotoUrl);
+        Assert.Throws<DomainException>(() => settings.UpdateImage("unknown", "/image.png"));
+        Assert.Throws<DomainException>(() => settings.UpdateImage("logo", new string('x', 501)));
+    }
 }

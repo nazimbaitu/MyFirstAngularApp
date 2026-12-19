@@ -33,7 +33,7 @@ describe('ReceivePaymentComponent', () => {
       confirm: (_title: string, _message: string, callback: () => void) => { confirmPayment = callback; },
       open: vi.fn((_config: any) => undefined),
     };
-    const router = { navigate: vi.fn() };
+    const router = { navigate: vi.fn().mockResolvedValue(true) };
     const api = {
       post: vi.fn().mockImplementation(async (_path: string, _body: any) => ({
         id: 'payment-1',
@@ -87,6 +87,10 @@ describe('ReceivePaymentComponent', () => {
     expect(component.method).toBe('');
     expect(component.refNumber).toBe('');
     expect(component.notes).toBe('');
+    expect(router.navigate).toHaveBeenCalledWith(
+      ['/payments/ledger'],
+      { queryParams: { customer: customer.id } },
+    );
 
     confirmPayment!();
     await fixture.whenStable();
