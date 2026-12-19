@@ -2,6 +2,7 @@ export interface ShopSettings {
   shopName: string;
   ownerName: string;
   logo: string;
+  ownerPhotoUrl?: string;
   mobile: string;
   address: string;
   currency: string;

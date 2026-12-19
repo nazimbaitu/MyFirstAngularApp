@@ -105,12 +105,14 @@ public sealed class CustomerLedgerHandlers(IApplicationDbContext db, ICurrentUse
         var totalPayments = payments.Sum(payment => payment.Amount);
         var closingBalance = cycle.OpeningBalance + totalPurchases - totalPayments;
         var now = DateTime.UtcNow;
-        cycle.Close(closingBalance, request.BalanceDisposition, now);
-        var newOpeningBalance = request.BalanceDisposition == LedgerBalanceDisposition.CarryForwardBalance
-            ? closingBalance
-            : 0;
+        cycle.Close(closingBalance, LedgerBalanceDisposition.CarryForwardBalance, now);
+        var newOpeningBalance = closingBalance;
+        var highestCycleNumber = await db.LedgerCycles
+            .Where(x => x.ShopId == shopId && x.CustomerId == request.CustomerId)
+            .MaxAsync(x => (int?)x.CycleNumber, ct);
+        var nextCycleNumber = (highestCycleNumber ?? 0) + 1;
         var nextCycle = new CustomerLedgerCycle(
-            shopId, request.CustomerId, cycle.CycleNumber + 1, now, newOpeningBalance);
+            shopId, request.CustomerId, nextCycleNumber, now, newOpeningBalance);
         db.LedgerCycles.Add(nextCycle);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

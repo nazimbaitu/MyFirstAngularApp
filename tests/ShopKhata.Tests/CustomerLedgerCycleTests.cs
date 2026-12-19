@@ -11,11 +11,8 @@ namespace ShopKhata.Tests;
 
 public sealed class CustomerLedgerCycleTests
 {
-    [Theory]
-    [InlineData(LedgerBalanceDisposition.KeepPreviousBalance, 0, 1100)]
-    [InlineData(LedgerBalanceDisposition.CarryForwardBalance, 1100, 1100)]
-    public async Task Closing_cycle_preserves_history_and_accounts_for_balance_once(
-        LedgerBalanceDisposition disposition, decimal newOpeningBalance, decimal totalOutstanding)
+    [Fact]
+    public async Task Closing_cycle_preserves_history_and_accounts_for_balance_once()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -43,30 +40,46 @@ public sealed class CustomerLedgerCycleTests
 
         var handler = new CustomerLedgerHandlers(db, new TestCurrentUser(shop.Id));
         var closed = await handler.Handle(
-            new CloseCustomerLedgerCycleCommand(customer.Id, disposition),
+            new CloseCustomerLedgerCycleCommand(customer.Id, LedgerBalanceDisposition.CarryForwardBalance),
             CancellationToken.None);
         var report = await handler.Handle(
             new GetCustomerLedgerQuery(customer.Id, CompleteHistory: true),
             CancellationToken.None);
 
         Assert.Equal(1100, closed.ClosedCycle.ClosingBalance);
-        Assert.Equal(newOpeningBalance, closed.NewActiveCycle.OpeningBalance);
-        Assert.Equal(totalOutstanding, report.TotalOutstanding);
+        Assert.Equal(1100, closed.NewActiveCycle.OpeningBalance);
+        Assert.Equal(1100, report.TotalOutstanding);
         Assert.Equal(2, report.AvailableCycles.Count);
         Assert.Equal(firstCycle.Id, purchase.LedgerCycleId);
         Assert.Equal(firstCycle.Id, payment.LedgerCycleId);
         Assert.Equal(1, await db.Transactions.CountAsync());
         Assert.Equal(1, await db.Payments.CountAsync());
         Assert.Equal(1100, report.Cycles[0].ClosingBalance);
-        Assert.Equal(newOpeningBalance, report.Cycles[1].OpeningBalance);
-        Assert.Equal(disposition.ToString(), report.Cycles[0].BalanceDisposition);
+        Assert.Equal(1100, report.Cycles[1].OpeningBalance);
+        Assert.Equal(nameof(LedgerBalanceDisposition.CarryForwardBalance), report.Cycles[0].BalanceDisposition);
         var customerDto = Assert.Single(await new CustomerHandlers(db, new TestCurrentUser(shop.Id))
             .Handle(new GetCustomersQuery(), CancellationToken.None));
-        Assert.Equal(disposition == LedgerBalanceDisposition.KeepPreviousBalance ? 1100 : 0,
-            customerDto.RetainedPreviousBalance);
+        Assert.Equal(0, customerDto.RetainedPreviousBalance);
         var outstanding = Assert.Single(await new ReportHandlers(db, new TestCurrentUser(shop.Id))
             .Handle(new GetOutstandingQuery(), CancellationToken.None));
-        Assert.Equal(totalOutstanding, outstanding.Balance);
+        Assert.Equal(1100, outstanding.Balance);
+
+        var secondCycle = closed.NewActiveCycle;
+        var secondPurchase = new KhataTransaction(shop.Id, customer.Id, secondCycle.Id, "KH-TEST-2",
+            DateTime.UtcNow, Guid.NewGuid());
+        secondPurchase.AddItem("Sugar", 1, 300);
+        var secondPayment = new Payment(shop.Id, customer.Id, secondCycle.Id, "PM-TEST-2", 500,
+            DateTime.UtcNow, PaymentMethod.Cash, Guid.NewGuid());
+        db.Transactions.Add(secondPurchase);
+        db.Payments.Add(secondPayment);
+        await db.SaveChangesAsync();
+
+        var secondClosed = await handler.Handle(
+            new CloseCustomerLedgerCycleCommand(customer.Id, LedgerBalanceDisposition.CarryForwardBalance),
+            CancellationToken.None);
+        Assert.Equal(900, secondClosed.ClosedCycle.ClosingBalance);
+        Assert.Equal(900, secondClosed.NewActiveCycle.OpeningBalance);
+        Assert.Equal(3, secondClosed.NewActiveCycle.CycleNumber);
     }
 
     private sealed class TestCurrentUser(Guid shopId) : ICurrentUser

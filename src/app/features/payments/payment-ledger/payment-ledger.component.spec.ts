@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { Customer } from '../../../core/models/customer.model';
 import { PaymentLedger } from '../../../core/models/payment.model';
 import { LayoutService } from '../../../core/services/layout.service';
@@ -60,6 +60,31 @@ describe('PaymentLedgerComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('5550001');
     expect(fixture.nativeElement.textContent).toContain('PM-1');
     expect(fixture.componentInstance.ledger?.customerId).toBe(customer.id);
+    fixture.destroy();
+  });
+
+  it('reloads payment history when the route selects the same customer again', async () => {
+    const queryParamMap = new Subject<ReturnType<typeof convertToParamMap>>();
+    const getPaymentLedger = vi.fn(() => of(ledger));
+    await TestBed.configureTestingModule({
+      imports: [PaymentLedgerComponent],
+      providers: [
+        { provide: ActivatedRoute, useValue: { queryParamMap } },
+        { provide: DataService, useValue: { getCustomers: () => [customer], getSettings: () => ({ shopName: 'Shop' }) } },
+        { provide: LayoutService, useValue: { setTitle: vi.fn() } },
+        { provide: PaymentService, useValue: { getPaymentLedger } },
+        { provide: PrintService, useValue: { printPaymentLedger: vi.fn() } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(PaymentLedgerComponent);
+    fixture.detectChanges();
+    queryParamMap.next(convertToParamMap({ customer: customer.id }));
+    queryParamMap.next(convertToParamMap({ customer: customer.id }));
+    await fixture.whenStable();
+
+    expect(getPaymentLedger).toHaveBeenCalledTimes(2);
+    expect(fixture.componentInstance.selectedCustomerId).toBe(customer.id);
     fixture.destroy();
   });
 });

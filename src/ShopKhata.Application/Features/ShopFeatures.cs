@@ -439,9 +439,11 @@ public sealed class ProfileHandlers(
 public sealed record GetShopSettingsQuery : IRequest<ShopSettingsDto>;
 public sealed record UpdateShopSettingsCommand(string ShopName, string? Phone, string Currency, string? Address,
     string? ReceiptFooter, string? WhatsAppPaymentTemplate) : IRequest<ShopSettingsDto>;
+public sealed record UpdateShopImageCommand(string ImageType, string ImageUrl) : IRequest<ShopSettingsDto>;
 public sealed class SettingsHandlers(IApplicationDbContext db, ICurrentUser current) :
     IRequestHandler<GetShopSettingsQuery, ShopSettingsDto>,
-    IRequestHandler<UpdateShopSettingsCommand, ShopSettingsDto>
+    IRequestHandler<UpdateShopSettingsCommand, ShopSettingsDto>,
+    IRequestHandler<UpdateShopImageCommand, ShopSettingsDto>
 {
     public async Task<ShopSettingsDto> Handle(GetShopSettingsQuery request, CancellationToken ct)
     {
@@ -459,8 +461,18 @@ public sealed class SettingsHandlers(IApplicationDbContext db, ICurrentUser curr
         shop.Settings!.Update(request.Currency, request.Address, request.ReceiptFooter, request.WhatsAppPaymentTemplate);
         await db.SaveChangesAsync(ct); return Map(shop);
     }
+    public async Task<ShopSettingsDto> Handle(UpdateShopImageCommand request, CancellationToken ct)
+    {
+        var shop = await db.Shops.Include(x => x.Settings).FirstOrDefaultAsync(x => x.Id == current.ShopId, ct)
+            ?? throw new KeyNotFoundException("Shop not found.");
+        shop.EnsureSettings();
+        shop.Settings!.UpdateImage(request.ImageType, request.ImageUrl);
+        await db.SaveChangesAsync(ct);
+        return Map(shop);
+    }
     private static ShopSettingsDto Map(Shop s) => new(s.Name, s.Phone, s.Settings?.Currency ?? string.Empty,
-        s.Settings?.Address, s.Settings?.ReceiptFooter, s.Settings?.WhatsAppPaymentTemplate);
+        s.Settings?.Address, s.Settings?.ReceiptFooter, s.Settings?.WhatsAppPaymentTemplate,
+        s.Settings?.LogoUrl, s.Settings?.OwnerPhotoUrl);
 }
 
 public sealed record GetNotificationsQuery : IRequest<IReadOnlyList<NotificationDto>>;

@@ -8,6 +8,10 @@ import { CustomerLedgerCycle, CustomerLedgerReport } from '../models/customer-le
 export class PrintService {
   private data=inject(DataService);
   private calc=inject(CalcService);
+  private printShopName(settingsName:string):string {
+    const name=(settingsName||'').trim();
+    return /^angular\s+first\s+app$/i.test(name)||/^myfirstangularapp$/i.test(name) ? '' : name;
+  }
   private write(html:string):void {
     const area=document.getElementById('printArea');
     if (area) { area.innerHTML=html; window.print(); setTimeout(()=>area.innerHTML='',500); }
@@ -17,7 +21,8 @@ export class PrintService {
     const customer=this.data.getCustomers().find(c=>c.id===tx.customerId);
     const s=this.data.getSettings(), r=this.data.getReceiptSettings();
     const rows=tx.items.map(i=>`<tr><td>${esc(i.desc)}</td><td>${i.qty}</td><td>${fmtAmount(i.price)}</td><td>${fmtAmount(i.total)}</td></tr>`).join('');
-    this.write(`<div class="receipt"><h2>${esc(s.shopName)}</h2>${r.showAddress?`<p>${esc(s.address)}</p>`:''}${r.showMobile?`<p>${esc(s.mobile)}</p>`:''}<hr><p><b>Khata Receipt</b></p><p>Ref: ${esc(tx.reference)}<br>Date: ${esc(fmtDateTime(tx.dateTime))}<br>Customer: ${esc(customer?.name||'')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table><h3>Grand Total: ${fmtAmount(tx.total)}</h3>${r.showFooter?`<p>${esc(s.receiptFooter)}</p>`:''}</div>`);
+    const shopName=this.printShopName(s.shopName);
+    this.write(`<div class="receipt">${shopName?`<h2>${esc(shopName)}</h2>`:''}${r.showAddress?`<p>${esc(s.address)}</p>`:''}${r.showMobile?`<p>${esc(s.mobile)}</p>`:''}<hr><p><b>Khata Receipt</b></p><p>Ref: ${esc(tx.reference)}<br>Date &amp; Time: ${esc(fmtDateTime(tx.dateTime))}<br>Customer: ${esc(customer?.name||'')}</p><table><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table><h3>Grand Total: ${fmtAmount(tx.total)}</h3>${r.showFooter?`<p>${esc(s.receiptFooter)}</p>`:''}</div>`);
   }
   printPaymentReceipt(payId:string):void {
     const pay=this.data.getPayments().find(p=>p.id===payId); if(!pay)return;

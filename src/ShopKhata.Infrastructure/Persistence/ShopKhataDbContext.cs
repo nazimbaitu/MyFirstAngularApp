@@ -42,6 +42,8 @@ public sealed class ShopKhataDbContext(DbContextOptions<ShopKhataDbContext> opti
             b.Property(x => x.Address).HasMaxLength(500);
             b.Property(x => x.ReceiptFooter).HasMaxLength(500);
             b.Property(x => x.WhatsAppPaymentTemplate).HasMaxLength(1000);
+            b.Property(x => x.LogoUrl).HasMaxLength(500);
+            b.Property(x => x.OwnerPhotoUrl).HasMaxLength(500);
         });
         modelBuilder.Entity<Customer>(b =>
         {

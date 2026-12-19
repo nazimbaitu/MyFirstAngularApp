@@ -11,11 +11,12 @@ import { fmtAmount, fmtDateTime, esc } from '../../../core/utils/formatters';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { WhatsAppService } from '../../../core/services/whatsapp.service';
+import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
 
 @Component({
   selector: 'app-payment-history',
   standalone: true,
-  imports: [FormsModule, RouterLink, CurrencyFormatPipe, EmptyStateComponent],
+  imports: [FormsModule, RouterLink, CurrencyFormatPipe, EmptyStateComponent, ExpandableTextComponent],
   template: `
 <div class="page-head">
   <h1>Payment History</h1>
@@ -46,10 +47,10 @@ import { WhatsAppService } from '../../../core/services/whatsapp.service';
           <tr>
             <td>{{ p.reference }}</td>
             <td>{{ fmtDate(p.dateTime) }}</td>
-            <td>{{ customerName(p.customerId) }}</td>
+            <td><app-expandable-text [text]="customerName(p.customerId)" [limit]="32"></app-expandable-text></td>
             <td class="amount text-green">{{ p.amount | currencyFormat }}</td>
             <td>{{ p.method }}</td>
-            <td>{{ p.refNumber || '—' }}</td>
+            <td><app-expandable-text [text]="p.refNumber" [limit]="24"></app-expandable-text></td>
             <td>
               <button class="btn btn-xs btn-outline" (click)="view(p)">View</button>
               <button class="btn btn-xs btn-outline" (click)="print.printPaymentReceipt(p.id)">Print</button>

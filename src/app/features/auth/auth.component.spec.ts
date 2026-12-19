@@ -2,6 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthComponent } from './auth.component';
 import { ApiService } from '../../core/services/api.service';
+import { DataSyncService } from '../../core/services/data-sync.service';
+
+const dataSync = { clearSession: () => undefined };
 
 describe('AuthComponent', () => {
   it('keeps the login form visible while the setup check is pending', async () => {
@@ -13,6 +16,7 @@ describe('AuthComponent', () => {
       providers: [
         provideRouter([]),
         { provide: ApiService, useValue: api },
+        { provide: DataSyncService, useValue: dataSync },
       ],
     }).compileComponents();
 
@@ -33,6 +37,7 @@ describe('AuthComponent', () => {
       providers: [
         provideRouter([]),
         { provide: ApiService, useValue: api },
+        { provide: DataSyncService, useValue: dataSync },
       ],
     }).compileComponents();
 

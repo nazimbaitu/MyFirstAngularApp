@@ -3,6 +3,7 @@ import { ApiService } from './api.service';
 import { DataService } from './data.service';
 import { Payment } from '../models/payment.model';
 import { setCurrency } from '../utils/formatters';
+import { NotificationService } from './notification.service';
 
 interface ApiPayment {
   id: string;
@@ -21,8 +22,18 @@ interface ApiPayment {
 export class DataSyncService {
   private readonly api = inject(ApiService);
   private readonly data = inject(DataService);
+  private readonly notificationService = inject(NotificationService);
   private loadedToken = '';
   private loading?: Promise<void>;
+  private loadVersion = 0;
+
+  clearSession(): void {
+    this.loadVersion++;
+    this.loadedToken = '';
+    this.loading = undefined;
+    this.data.clearSessionData();
+    this.notificationService.refresh();
+  }
 
   async ensureLoaded(): Promise<void> {
     const token = typeof localStorage === 'undefined'
@@ -31,14 +42,19 @@ export class DataSyncService {
     if (!token) throw new Error('Sign in to continue.');
     if (token === this.loadedToken) return;
     if (!this.loading) {
-      this.loading = this.loadFromApi()
-        .then(() => { this.loadedToken = token; })
-        .finally(() => { this.loading = undefined; });
+      const version = this.loadVersion;
+      const loading = this.loadFromApi(() => this.loadVersion === version)
+        .then(() => { if (this.loadVersion === version) this.loadedToken = token; });
+      this.loading = loading;
+      void loading.then(
+        () => { if (this.loading === loading) this.loading = undefined; },
+        () => { if (this.loading === loading) this.loading = undefined; },
+      );
     }
     await this.loading;
   }
 
-  private async loadFromApi(): Promise<void> {
+  private async loadFromApi(isCurrent: () => boolean): Promise<void> {
     const [customers, transactions, payments, employees, notifications, settings, profile] =
       await Promise.all([
         this.api.get<any[]>('/customers'),
@@ -49,6 +65,8 @@ export class DataSyncService {
         this.api.get<any>('/settings'),
         this.api.get<any>('/profile'),
       ]);
+
+    if (!isCurrent()) return;
 
     this.data.saveCustomers(customers.map(x => ({
       id: x.id,
@@ -104,10 +122,13 @@ export class DataSyncService {
       time: x.createdAtUtc,
       read: x.isRead,
     })));
+    this.notificationService.refresh();
+    const owner = employees.find(x => x.role === 0 || x.role === 'Owner');
     this.data.saveSettings({
       shopName: settings.shopName,
-      ownerName: profile.name,
-      logo: '',
+      ownerName: owner?.name || profile.name,
+      logo: settings.logoUrl || '',
+      ownerPhotoUrl: settings.ownerPhotoUrl || '',
       mobile: settings.phone || '',
       address: settings.address || '',
       currency: settings.currency,
