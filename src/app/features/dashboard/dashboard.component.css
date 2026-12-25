@@ -1,0 +1,95 @@
+.dashboard-page .bar-chart {
+  height: 190px;
+  min-width: 0;
+  gap: clamp(5px, 2vw, 18px);
+  padding: 12px 4px 0;
+  border-bottom-color: #cbd5e1;
+}
+.dashboard-page .bar-column { min-width: 0; gap: 3px; }
+.dashboard-page .bar-column small { color: #64748b; }
+.dashboard-page .bar-value {
+  max-width: 100%;
+  overflow: hidden;
+  color: #64748b;
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dashboard-page .bar { width: min(62%, 34px); background: var(--dashboard-primary); }
+.dashboard-page .bar.entry { background: var(--dashboard-primary); }
+.dashboard-page .dashboard-chart-legend,
+.dashboard-page .dashboard-chart-legend span,
+.dashboard-chart-legend i,
+.dashboard-chart-legend .entries-dot,
+.dashboard-chart-legend .payments-dot { display: inline-flex; align-items: center; }
+.dashboard-page .dashboard-chart-legend {
+  min-height: 25px;
+  justify-content: center;
+  gap: 18px;
+  color: #475569;
+  font-size: 12px;
+}
+.dashboard-page .entries-dot,
+.dashboard-page .payments-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex: none;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.dashboard-page .entries-dot { background: var(--dashboard-primary); }
+.dashboard-page .payments-dot { background: var(--dashboard-secondary); }
+
+.dashboard-page .dashboard-line-chart { width: 100%; min-width: 0; }
+.dashboard-line-chart svg { display: block; width: 100%; height: auto; aspect-ratio: 700 / 220; overflow: visible; }
+.dashboard-page .chart-grid-line { stroke: #e2e8f0; stroke-dasharray: 4 5; }
+.dashboard-page .dashboard-line { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.dashboard-page .entries-line { stroke: var(--dashboard-primary); }
+.dashboard-page .payments-line { stroke: var(--dashboard-secondary); }
+.dashboard-page .chart-point { stroke: #fff; stroke-width: 2; }
+.dashboard-page .entries-point { fill: var(--dashboard-primary); }
+.dashboard-page .payments-point { fill: var(--dashboard-secondary); }
+.dashboard-chart-labels { display: flex; justify-content: space-between; gap: 3px; color: #64748b; }
+.dashboard-chart-labels small { min-width: 0; font-size: 11px; text-align: center; }
+.dashboard-line-chart .dashboard-chart-legend { display: flex; margin-top: 12px; }
+
+.dashboard-page .activity-distribution {
+  display: flex;
+  min-height: 205px;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 4vw, 42px);
+}
+.dashboard-page .activity-doughnut { display: block; width: min(190px, 48%); height: auto; flex: none; }
+.dashboard-page .doughnut-track,
+.dashboard-page .doughnut-segment { fill: none; stroke-width: 12; }
+.dashboard-page .doughnut-track { stroke: #e2e8f0; }
+.dashboard-page .doughnut-segment { transform: rotate(-90deg); transform-origin: 60px 60px; }
+.dashboard-page .entries-segment { stroke: var(--dashboard-primary); }
+.dashboard-page .payments-segment { stroke: var(--dashboard-secondary); }
+.dashboard-page .doughnut-total { fill: #1e293b; font-size: 10px; font-weight: 700; }
+.dashboard-page .doughnut-caption { fill: #64748b; font-size: 7px; }
+.dashboard-page .activity-distribution-legend { display: grid; min-width: 0; gap: 14px; }
+.activity-distribution-legend > div { display: grid; gap: 4px; }
+.activity-legend-label { color: #475569; font-size: 12px; }
+.activity-distribution-legend strong { color: #1e293b; font-size: 13px; overflow-wrap: anywhere; }
+.dashboard-page .balance-comparison { grid-template-columns: 1fr; gap: 24px; padding-top: 16px; }
+.dashboard-page .balance-comparison-heading { align-items: flex-start; }
+.dashboard-page .balance-bar-fill.highest { background: var(--dashboard-primary); }
+.dashboard-page .balance-bar-fill.lowest { background: var(--dashboard-secondary); }
+.dashboard-page .balance-empty { color: #64748b; }
+
+@media (max-width: 680px) {
+  .dashboard-page .dashboard-chart-grid,
+  .dashboard-page .dashboard-grid { grid-template-columns: minmax(0, 1fr); }
+  .dashboard-page .activity-distribution { gap: 14px; }
+  .dashboard-page .activity-doughnut { width: min(160px, 44%); }
+}
+@media (max-width: 380px) {
+  .dashboard-page-head { align-items: flex-start; }
+  .theme-toggle { gap: 6px; padding: 5px 7px; font-size: 11px; }
+  .dashboard-page .activity-distribution { flex-direction: column; padding: 8px 0 16px; }
+  .dashboard-page .activity-doughnut { width: 150px; }
+  .dashboard-page .activity-distribution-legend { width: 100%; grid-template-columns: 1fr 1fr; }
+}
