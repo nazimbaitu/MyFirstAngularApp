@@ -34,14 +34,17 @@ describe('ReceivePaymentComponent', () => {
       open: vi.fn((_config: any) => undefined),
     };
     const router = { navigate: vi.fn().mockResolvedValue(true) };
+    const sendPaymentReceipt = vi.fn();
     const api = {
-      post: vi.fn().mockImplementation(async (_path: string, _body: any) => ({
+      post: vi.fn().mockImplementation(async (_path: string, body: any) => ({
         id: 'payment-1',
         reference: 'PM-1',
         customerId: customer.id,
         amount: 125,
         dateTimeUtc: '2026-01-02T10:00:00Z',
         method: 0,
+        notes: body.notes,
+        referenceNumber: body.referenceNumber,
         createdBy: 'employee-1',
       })),
     };
@@ -51,14 +54,14 @@ describe('ReceivePaymentComponent', () => {
       providers: [
         { provide: DataService, useValue: data },
         { provide: LayoutService, useValue: { setTitle: vi.fn() } },
-        { provide: CalcService, useValue: { customerBalance: () => 500 } },
+        { provide: CalcService, useValue: { customerBalance: () => 500, customerBalances: () => new Map([[customer.id, 500]]) } },
         { provide: ModalService, useValue: modal },
         { provide: NotificationService, useValue: { add: vi.fn() } },
         { provide: ToastService, useValue: { show: vi.fn() } },
         { provide: PrintService, useValue: { printPaymentReceipt: vi.fn() } },
         { provide: Router, useValue: router },
         { provide: ApiService, useValue: api },
-        { provide: WhatsAppService, useValue: { sendPaymentReceipt: vi.fn() } },
+        { provide: WhatsAppService, useValue: { sendPaymentReceipt } },
       ],
     }).compileComponents();
 
@@ -96,6 +99,11 @@ describe('ReceivePaymentComponent', () => {
     await fixture.whenStable();
     expect(api.post).toHaveBeenCalledTimes(1);
     const followup = modal.open.mock.calls[0][0];
+    followup.buttons.find((button: any) => button.label === 'WhatsApp').onClick();
+    expect(sendPaymentReceipt).toHaveBeenCalledWith(
+      expect.objectContaining({ notes: 'note' }),
+      500,
+    );
     followup.buttons.find((button: any) => button.label === 'View Ledger').onClick();
     expect(router.navigate).toHaveBeenCalledWith(
       ['/payments/ledger'],

@@ -119,6 +119,38 @@ describe('LedgerComponent', () => {
     fixture.destroy();
   });
 
+  it('calculates all active-cycle balances and latest activity in one pass', async () => {
+    const secondCustomer: Customer = {
+      ...customer,
+      id: 'NK000002',
+      currentLedgerCycleId: 'cycle-current',
+      currentLedgerOpeningBalance: 200,
+      retainedPreviousBalance: 50,
+    };
+    await TestBed.configureTestingModule({ providers: [StorageService] }).compileComponents();
+    const data = TestBed.inject(DataService);
+    data.saveCustomers([{
+      ...customer,
+      currentLedgerCycleId: 'cycle-current',
+      currentLedgerOpeningBalance: 250,
+      retainedPreviousBalance: 200,
+    }, secondCustomer]);
+    data.saveTransactions([
+      { ...transactions[0], ledgerCycleId: 'cycle-previous' },
+      { ...transactions[1], ledgerCycleId: 'cycle-current' },
+    ]);
+    data.savePayments([{ ...payment, ledgerCycleId: 'cycle-current' }]);
+
+    const calc = TestBed.inject(CalcService);
+    expect(calc.customerBalances()).toEqual(new Map([
+      [customer.id, 50],
+      [secondCustomer.id, 250],
+    ]));
+    expect(calc.customerLastActivityDates()).toEqual(new Map([
+      [customer.id, '2026-01-04T10:00:00Z'],
+    ]));
+  });
+
   it('reloads when the routed customer changes and clears loading when deselected', async () => {
     const queryParamMap = new BehaviorSubject(convertToParamMap({ customer: customer.id }));
     const getLedger = vi.fn(() => new Promise<never>(() => undefined));

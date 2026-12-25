@@ -14,6 +14,53 @@ export interface LedgerEntry {
 @Injectable({ providedIn: 'root' })
 export class CalcService {
   private data = inject(DataService);
+  customerBalances(): Map<string, number> {
+    const customers = this.data.getCustomers();
+    const balances = new Map<string, number>();
+    const cycles = new Map<string, string | undefined>();
+    for (const customer of customers) {
+      const cycleId = customer.currentLedgerCycleId;
+      cycles.set(customer.id, cycleId);
+      balances.set(customer.id, toPaisa(customer.retainedPreviousBalance || 0)
+        + toPaisa(cycleId ? customer.currentLedgerOpeningBalance ?? 0 : customer.openingBalance));
+    }
+    for (const transaction of this.data.getTransactions()) {
+      const cycleId = cycles.get(transaction.customerId);
+      const currentBalance = balances.get(transaction.customerId);
+      if (currentBalance !== undefined &&
+          (!cycleId || transaction.ledgerCycleId === cycleId) &&
+          transaction.status === 'Completed' && !transaction.reversed) {
+        balances.set(transaction.customerId, currentBalance + toPaisa(transaction.total));
+      }
+    }
+    for (const payment of this.data.getPayments()) {
+      const cycleId = cycles.get(payment.customerId);
+      const currentBalance = balances.get(payment.customerId);
+      if (currentBalance !== undefined &&
+          (!cycleId || payment.ledgerCycleId === cycleId) && payment.status === 'Completed') {
+        balances.set(payment.customerId, currentBalance - toPaisa(payment.amount));
+      }
+    }
+    return new Map([...balances].map(([id, balance]) => [id, fromPaisa(balance)]));
+  }
+
+  customerLastActivityDates(): Map<string, string> {
+    const customers = this.data.getCustomers();
+    const cycles = new Map(customers.map(customer => [customer.id, customer.currentLedgerCycleId]));
+    const dates = new Map<string, string>();
+    const record = (customerId: string, cycleId: string | undefined, date: string): void => {
+      if (!cycles.has(customerId) || (cycles.get(customerId) && cycles.get(customerId) !== cycleId)) return;
+      if (date > (dates.get(customerId) || '')) dates.set(customerId, date);
+    };
+    for (const transaction of this.data.getTransactions()) {
+      record(transaction.customerId, transaction.ledgerCycleId, transaction.dateTime);
+    }
+    for (const payment of this.data.getPayments()) {
+      record(payment.customerId, payment.ledgerCycleId, payment.dateTime);
+    }
+    return dates;
+  }
+
   customerBalance(customerId: string): number {
     const customer = this.data.getCustomers().find(c => c.id === customerId);
     if (!customer) return 0;

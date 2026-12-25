@@ -15,6 +15,7 @@ import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
 import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -22,7 +23,7 @@ import autoTable from 'jspdf-autotable';
 @Component({
   selector: 'app-ledger',
   standalone: true,
-  imports: [FormsModule, CurrencyFormatPipe, EmptyStateComponent, CustomerSearchSelectComponent, ExpandableTextComponent],
+  imports: [FormsModule, CurrencyFormatPipe, EmptyStateComponent, CustomerSearchSelectComponent, ExpandableTextComponent, PaginationComponent],
   template: `
 <div class="page-head">
   <h1>Customer Ledger</h1>
@@ -73,7 +74,7 @@ import autoTable from 'jspdf-autotable';
   <div class="card table-wrap">
     <table class="data-table">
       <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th>Debit (Khata)</th><th>Credit (Payment)</th><th>Running Balance</th></tr></thead>
-      <tbody>@for(e of filtered;track e.reference+e.date){
+      <tbody>@for(e of pagedEntries;track e.reference+e.date){
         <tr><td>{{fmtDate(e.date)}}</td><td>{{e.reference}}</td><td><app-expandable-text [text]="e.description"></app-expandable-text></td>
           <td class="amount text-orange">{{e.debit?fmtAmount(e.debit):'—'}}</td>
           <td class="amount text-green">{{e.credit?fmtAmount(e.credit):'—'}}</td>
@@ -81,6 +82,8 @@ import autoTable from 'jspdf-autotable';
         </tr>
       }</tbody>
     </table>
+    <app-pagination [totalItems]="filtered.length" [page]="page" [pageSize]="pageSize"
+      (pageChange)="page=$event" (pageSizeChange)="pageSize=$event"></app-pagination>
   </div>
 }@else if(!loadingLedger){
   <app-empty-state icon="fa-scroll" [title]="customerId?'No ledger entries':'Select a customer'"
@@ -112,6 +115,8 @@ export class LedgerComponent implements OnInit {
   loadingLedger = false;
   isClosing = false;
   isPrinting = false;
+  page = 1;
+  pageSize = 10;
   fmtDate = fmtDateTime;
   fmtAmount = fmtAmount;
   private requestVersion = 0;
@@ -345,6 +350,7 @@ export class LedgerComponent implements OnInit {
     this.filtered = this.entries.filter(entry =>
       (!this.dateFrom || entry.date.slice(0, 10) >= this.dateFrom) &&
       (!this.dateTo || entry.date.slice(0, 10) <= this.dateTo));
+    this.page = 1;
     const activity = this.filtered.filter(entry => entry.type !== 'opening' && entry.affectsBalance !== false);
     const cycle = this.selectedCycle();
     if (cycle) {
@@ -363,6 +369,11 @@ export class LedgerComponent implements OnInit {
         current: this.filtered[this.filtered.length - 1]?.runningBalance ?? local.current,
       };
     }
+
+  }
+
+  get pagedEntries(): LedgerEntry[] {
+    return this.filtered.slice((this.page - 1) * this.pageSize, this.page * this.pageSize);
   }
 
   private customerName(): string {

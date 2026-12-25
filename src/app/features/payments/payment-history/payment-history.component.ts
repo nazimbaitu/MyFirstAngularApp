@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { LayoutService } from '../../../core/services/layout.service';
@@ -12,11 +12,13 @@ import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { WhatsAppService } from '../../../core/services/whatsapp.service';
 import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
+import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
 
 @Component({
   selector: 'app-payment-history',
   standalone: true,
-  imports: [FormsModule, RouterLink, CurrencyFormatPipe, EmptyStateComponent, ExpandableTextComponent],
+  imports: [FormsModule, RouterLink, CurrencyFormatPipe, EmptyStateComponent, ExpandableTextComponent, PaginationComponent, CustomerSearchSelectComponent],
   template: `
 <div class="page-head">
   <h1>Payment History</h1>
@@ -25,12 +27,10 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
 <div class="card toolbar">
   <div class="search-input-wrap">
     <i class="fas fa-search"></i>
-    <input [(ngModel)]="search" (ngModelChange)="apply()" placeholder="Search payments">
+    <input [(ngModel)]="search" (ngModelChange)="scheduleSearch()" placeholder="Search payments">
   </div>
-  <select [(ngModel)]="customerId" (change)="apply()">
-    <option value="">All customers</option>
-    @for (c of customers; track c.id) { <option [value]="c.id">{{ c.name }}</option> }
-  </select>
+  <app-customer-search-select [customers]="customers" [selectedCustomerId]="customerId"
+    placeholder="All customers — search name or ID" (selectedCustomerIdChange)="selectCustomer($event)"></app-customer-search-select>
   <input type="date" [(ngModel)]="dateFrom" (change)="apply()">
   <input type="date" [(ngModel)]="dateTo" (change)="apply()">
   <button class="btn btn-outline" (click)="toggleSort()">{{ desc ? 'Newest' : 'Oldest' }} First</button>
@@ -58,23 +58,18 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
             </td>
           </tr>
         }
+
       </tbody>
     </table>
-    <div class="pagination">
-      <span>Showing {{ showStart }}–{{ showEnd }} of {{ filtered.length }}</span>
-      <div>
-        @for (pg of pages; track pg) {
-          <button class="page-btn" [class.active]="page === pg" (click)="page = pg">{{ pg }}</button>
-        }
-      </div>
-    </div>
+    <app-pagination [totalItems]="filtered.length" [page]="page" [pageSize]="pageSize"
+      (pageChange)="page=$event" (pageSizeChange)="pageSize=$event"></app-pagination>
   </div>
 } @else {
   <app-empty-state icon="fa-money-bill-wave" title="No payments" message="No payments match the selected filters."></app-empty-state>
 }
 `,
 })
-export class PaymentHistoryComponent implements OnInit {
+export class PaymentHistoryComponent implements OnInit, OnDestroy {
   private readonly layout = inject(LayoutService);
   private readonly data = inject(DataService);
   private readonly modal = inject(ModalService);
@@ -85,12 +80,14 @@ export class PaymentHistoryComponent implements OnInit {
   payments: Payment[] = [];
   filtered: Payment[] = [];
   private customersById = new Map<string, Customer>();
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
   search = '';
   customerId = '';
   dateFrom = '';
   dateTo = '';
   desc = true;
   page = 1;
+  pageSize = 10;
   fmtDate = fmtDateTime;
 
   ngOnInit(): void {
@@ -101,13 +98,25 @@ export class PaymentHistoryComponent implements OnInit {
     this.apply();
   }
 
+  ngOnDestroy(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+  }
+
+  scheduleSearch(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = setTimeout(() => this.apply(), 160);
+  }
+
   apply(): void {
+    if (this.searchTimer) clearTimeout(this.searchTimer);
+    this.searchTimer = undefined;
     const query = this.search.trim().toLowerCase();
     this.filtered = this.payments
       .filter(payment =>
         (!query ||
           payment.reference.toLowerCase().includes(query) ||
           this.customerName(payment.customerId).toLowerCase().includes(query) ||
+          payment.customerId.toLowerCase().includes(query) ||
           payment.method.toLowerCase().includes(query)) &&
         (!this.customerId || payment.customerId === this.customerId) &&
         (!this.dateFrom || payment.dateTime.slice(0, 10) >= this.dateFrom) &&
@@ -124,6 +133,11 @@ export class PaymentHistoryComponent implements OnInit {
     this.apply();
   }
 
+  selectCustomer(customerId: string): void {
+    this.customerId = customerId;
+    this.apply();
+  }
+
   reset(): void {
     this.search = '';
     this.customerId = '';
@@ -136,10 +150,7 @@ export class PaymentHistoryComponent implements OnInit {
     return this.customersById.get(id)?.name || 'Unknown';
   }
 
-  get paged(): Payment[] { return this.filtered.slice((this.page - 1) * 10, this.page * 10); }
-  get pages(): number[] { return Array.from({ length: Math.ceil(this.filtered.length / 10) }, (_, i) => i + 1); }
-  get showStart(): number { return this.filtered.length ? (this.page - 1) * 10 + 1 : 0; }
-  get showEnd(): number { return Math.min(this.page * 10, this.filtered.length); }
+  get paged(): Payment[] { return this.filtered.slice((this.page - 1) * this.pageSize, this.page * this.pageSize); }
 
   view(payment: Payment): void {
     this.modal.open({

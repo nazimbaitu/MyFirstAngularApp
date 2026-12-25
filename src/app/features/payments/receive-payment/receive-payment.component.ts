@@ -13,10 +13,12 @@ import { Payment } from '../../../core/models/payment.model';
 import { fmtAmount, uid, esc, toPaisa, fromPaisa } from '../../../core/utils/formatters';
 import { ApiService } from '../../../core/services/api.service';
 import { WhatsAppService } from '../../../core/services/whatsapp.service';
+import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
 
 interface PaymentSubmission {
   customer: Customer;
   amount: number;
+  totalBalance: number;
   dateTimeUtc: string;
   method: number;
   referenceNumber: string | null;
@@ -26,7 +28,7 @@ interface PaymentSubmission {
 @Component({
   selector: 'app-receive-payment',
   standalone: true,
-  imports: [FormsModule],
+  imports: [FormsModule, CustomerSearchSelectComponent],
   template: `
 <div class="page-head"><h1>Receive Payment</h1></div>
 <div class="card">
@@ -34,10 +36,9 @@ interface PaymentSubmission {
     <div class="form-grid">
       <div class="form-group">
         <label>Customer *</label>
-        <select [(ngModel)]="customerId" name="customer" (change)="updateBalance()" [disabled]="isSaving">
-          <option value="">Select customer</option>
-          @for(c of customers;track c.id){<option [value]="c.id">{{c.name}}</option>}
-        </select>
+        <app-customer-search-select [customers]="customers" [selectedCustomerId]="customerId"
+          [disabled]="isSaving" placeholder="Search customer name or ID"
+          (selectedCustomerIdChange)="selectCustomer($event)"></app-customer-search-select>
         <div class="field-error">{{errors.customer}}</div>
       </div>
       <div class="form-group"><label>Current Outstanding</label><input [value]="outstandingText()" readonly></div>
@@ -66,7 +67,7 @@ interface PaymentSubmission {
         <input [(ngModel)]="refNumber" name="refNumber" [disabled]="isSaving">
       </div>
       <div class="form-group full">
-        <label>Notes</label>
+        <label>Manual Note (Optional)</label>
         <textarea [(ngModel)]="notes" name="notes" [disabled]="isSaving"></textarea>
       </div>
     </div>
@@ -98,6 +99,7 @@ export class ReceivePaymentComponent implements OnInit {
   notes = '';
   errors: { customer?: string; amount?: string; date?: string; method?: string } = {};
   isSaving = false;
+  private currentBalance = 0;
   private operationId = uid('PAY');
   private committedOperationId = '';
 
@@ -108,11 +110,18 @@ export class ReceivePaymentComponent implements OnInit {
       .sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  updateBalance(): void {}
+  updateBalance(): void {
+    const customer = this.selectedCustomer();
+    this.currentBalance = customer ? this.calc.customerBalance(customer.id) : 0;
+  }
+
+  selectCustomer(customerId: string): void {
+    this.customerId = customerId;
+    this.updateBalance();
+  }
 
   outstandingText(): string {
-    const customer = this.selectedCustomer();
-    return customer ? fmtAmount(this.calc.customerBalance(customer.id)) : fmtAmount(0);
+    return fmtAmount(this.currentBalance);
   }
 
   selectedCustomer(): Customer | undefined {
@@ -124,10 +133,11 @@ export class ReceivePaymentComponent implements OnInit {
     this.errors = {};
     const customer = this.selectedCustomer();
     const amount = Number(this.amount || 0);
+    const totalBalance = customer ? this.calc.customerBalance(customer.id) : 0;
     if (!customer) this.errors.customer = 'Customer is required';
     if (amount <= 0) this.errors.amount = 'Payment amount must be greater than zero';
-    if (customer && amount > this.calc.customerBalance(customer.id)) {
-      this.errors.amount = `Amount exceeds outstanding balance (${fmtAmount(this.calc.customerBalance(customer.id))}).`;
+    if (customer && amount > totalBalance) {
+      this.errors.amount = `Amount exceeds outstanding balance (${fmtAmount(totalBalance)}).`;
     }
     if (!this.date) this.errors.date = 'Payment date is required';
     if (!this.method) this.errors.method = 'Payment method is required';
@@ -136,6 +146,7 @@ export class ReceivePaymentComponent implements OnInit {
     const submission: PaymentSubmission = {
       customer: customer!,
       amount,
+      totalBalance,
       dateTimeUtc: new Date(`${this.date}T${new Date().toTimeString().slice(0, 8)}`).toISOString(),
       method: this.paymentMethodCode(),
       referenceNumber: this.refNumber.trim() || null,
@@ -204,7 +215,8 @@ export class ReceivePaymentComponent implements OnInit {
         title: 'Payment Recorded',
         body: `<div class="success-panel"><i class="fas fa-circle-check sp-icon"></i><h3>${esc(payment.reference)}</h3><p>${fmtAmount(payment.amount)}</p></div>`,
         buttons: [
-          { label: 'WhatsApp', className: 'btn-green', close: true, onClick: () => this.whatsapp.sendPaymentReceipt(payment) },
+          { label: 'WhatsApp', className: 'btn-green', close: true,
+            onClick: () => this.whatsapp.sendPaymentReceipt(payment, submission.totalBalance) },
           { label: 'Print Receipt', className: 'btn-navy', close: true, onClick: () => this.print.printPaymentReceipt(payment.id) },
           { label: 'View Ledger', className: 'btn-primary', close: true,
             onClick: () => this.router.navigate(['/payments/ledger'], { queryParams: { customer: customer.id } }) },
@@ -230,6 +242,7 @@ export class ReceivePaymentComponent implements OnInit {
 
   private resetForm(): void {
     this.customerId = '';
+    this.currentBalance = 0;
     this.amount = null;
     this.date = '';
     this.method = '';

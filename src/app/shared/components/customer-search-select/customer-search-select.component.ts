@@ -1,4 +1,4 @@
-import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
 import { Customer } from '../../../core/models/customer.model';
 import { CalcService } from '../../../core/services/calc.service';
 import { fmtAmount } from '../../../core/utils/formatters';
@@ -14,8 +14,9 @@ import { fmtAmount } from '../../../core/utils/formatters';
         role="combobox"
         aria-autocomplete="list"
         [attr.aria-expanded]="isOpen"
+        [placeholder]="placeholder"
+        [disabled]="disabled"
         [value]="searchText"
-        placeholder="Search by name or mobile"
         (focus)="open()"
         (input)="onInput($event)"
         (keydown)="onKeyDown($event)">
@@ -27,10 +28,11 @@ import { fmtAmount } from '../../../core/utils/formatters';
               role="option"
               [attr.aria-selected]="customer.id === selectedCustomerId"
               (mouseenter)="activeIndex = i"
+              [disabled]="disabled"
               (click)="select(customer)">
               <span class="customer-search-details">
                 <strong>{{ customer.name }}</strong>
-                <small>{{ customer.mobile }}</small>
+                <small>{{ customer.id }} | {{ customer.mobile }}</small>
               </span>
               <span class="customer-search-balance">{{ balance(customer) }}</span>
             </button>
@@ -42,14 +44,17 @@ import { fmtAmount } from '../../../core/utils/formatters';
     </div>
   `,
 })
-export class CustomerSearchSelectComponent implements OnChanges, OnDestroy {
+export class CustomerSearchSelectComponent implements OnChanges {
   @Input() customers: Customer[] = [];
   @Input() selectedCustomerId = '';
+  @Input() placeholder = 'Search by customer name or ID';
+  @Input() disabled = false;
   @Output() selectedCustomerIdChange = new EventEmitter<string>();
 
   private readonly calc = inject(CalcService);
   private readonly elementRef = inject(ElementRef<HTMLElement>);
-  private debounceTimer: ReturnType<typeof setTimeout> | undefined;
+  private balances = new Map<string, number>();
+  filteredCustomers: Customer[] = [];
   searchText = '';
   filterTerm = '';
   isOpen = false;
@@ -57,29 +62,24 @@ export class CustomerSearchSelectComponent implements OnChanges, OnDestroy {
   private isEditing = false;
 
   ngOnChanges(changes: SimpleChanges): void {
+    if (changes['customers']) {
+      this.balances = this.calc.customerBalances();
+      this.updateFilteredCustomers();
+    }
     if (changes['selectedCustomerId'] && !this.isEditing) {
       const selected = this.customers.find(customer => customer.id === this.selectedCustomerId);
       this.searchText = selected?.name ?? '';
       this.filterTerm = this.searchText.trim().toLocaleLowerCase();
+      this.updateFilteredCustomers();
     }
   }
 
-  ngOnDestroy(): void {
-    if (this.debounceTimer) clearTimeout(this.debounceTimer);
-  }
-
-  get filteredCustomers(): Customer[] {
-    if (!this.filterTerm) return this.customers;
-    return this.customers.filter(customer =>
-      customer.name.toLocaleLowerCase().includes(this.filterTerm) ||
-      customer.mobile.toLocaleLowerCase().includes(this.filterTerm));
-  }
-
   balance(customer: Customer): string {
-    return fmtAmount(this.calc.customerBalance(customer.id));
+    return fmtAmount(this.balances.get(customer.id) || 0);
   }
 
   open(): void {
+    if (this.disabled) return;
     this.isOpen = true;
     this.activeIndex = 0;
   }
@@ -91,11 +91,8 @@ export class CustomerSearchSelectComponent implements OnChanges, OnDestroy {
     this.activeIndex = 0;
     const selected = this.customers.find(customer => customer.id === this.selectedCustomerId);
     if (selected && this.searchText !== selected.name) this.selectedCustomerIdChange.emit('');
-    if (this.debounceTimer) clearTimeout(this.debounceTimer);
-    this.debounceTimer = setTimeout(() => {
-      this.filterTerm = this.searchText.trim().toLocaleLowerCase();
-      this.activeIndex = 0;
-    }, 200);
+    this.filterTerm = this.searchText.trim().toLocaleLowerCase();
+    this.updateFilteredCustomers();
   }
 
   onKeyDown(event: KeyboardEvent): void {
@@ -120,6 +117,7 @@ export class CustomerSearchSelectComponent implements OnChanges, OnDestroy {
   select(customer: Customer): void {
     this.searchText = customer.name;
     this.filterTerm = customer.name.toLocaleLowerCase();
+    this.updateFilteredCustomers();
     this.isEditing = false;
     this.selectedCustomerIdChange.emit(customer.id);
     this.isOpen = false;
@@ -128,5 +126,15 @@ export class CustomerSearchSelectComponent implements OnChanges, OnDestroy {
   @HostListener('document:click', ['$event'])
   closeOnOutsideClick(event: MouseEvent): void {
     if (event.target instanceof Node && !this.elementRef.nativeElement.contains(event.target)) this.isOpen = false;
+  }
+
+  private updateFilteredCustomers(): void {
+    const query = this.filterTerm;
+    this.filteredCustomers = query
+      ? this.customers.filter(customer =>
+        customer.name.toLocaleLowerCase().includes(query) ||
+        customer.id.toLocaleLowerCase().includes(query) ||
+        customer.mobile.toLocaleLowerCase().includes(query))
+      : this.customers;
   }
 }

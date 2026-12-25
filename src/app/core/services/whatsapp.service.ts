@@ -1,21 +1,19 @@
 import { Injectable, inject } from '@angular/core';
 import { Customer } from '../models/customer.model';
 import { Payment } from '../models/payment.model';
-import { CalcService } from './calc.service';
 import { DataService } from './data.service';
 import { ToastService } from './toast.service';
-import { fmtAmount, fmtDateTime } from '../utils/formatters';
+import { fmtAmount, fmtDateTime, fromPaisa, toPaisa } from '../utils/formatters';
 
 const DEFAULT_PAYMENT_TEMPLATE =
-  'Hello {customerName}, we received your payment of {amount} on {date}. Your current balance is {balance}. Thank you, {shopName}.';
+  'Hello {customerName},\nTotal Bill: {totalBill}\nPreviously Received: {previouslyReceived}\nCurrent Payment: {currentPayment}\nTotal Payments Received: {totalReceived}\nRemaining Balance: {remainingBalance}\nDate: {date}\nThank you, {shopName}.';
 
 @Injectable({ providedIn: 'root' })
 export class WhatsAppService {
   private readonly data = inject(DataService);
-  private readonly calc = inject(CalcService);
   private readonly toast = inject(ToastService);
 
-  sendPaymentReceipt(payment: Payment): void {
+  sendPaymentReceipt(payment: Payment, totalBalanceBefore?: number): void {
     const customer = this.data.getCustomers().find(item => item.id === payment.customerId);
     if (!customer) {
       this.toast.show('WhatsApp Unavailable', 'Customer details were not found.', 'error');
@@ -29,16 +27,67 @@ export class WhatsAppService {
     }
 
     const settings = this.data.getSettings();
+    const cycleId = customer.currentLedgerCycleId;
+    let totalBillPaisa = toPaisa(cycleId
+      ? (customer.retainedPreviousBalance || 0) + (customer.currentLedgerOpeningBalance || 0)
+      : customer.openingBalance);
+    const inCurrentCycle = (recordCycleId?: string): boolean => !cycleId || recordCycleId === cycleId;
+    for (const transaction of this.data.getTransactions()) {
+      if (transaction.customerId === customer.id && inCurrentCycle(transaction.ledgerCycleId) &&
+          transaction.dateTime <= payment.dateTime && transaction.status === 'Completed' && !transaction.reversed) {
+        totalBillPaisa += toPaisa(transaction.total);
+      }
+    }
+    const previousReceivedPaisa = this.data.getPayments()
+      .filter(existing => existing.id !== payment.id && existing.customerId === customer.id &&
+        existing.dateTime < payment.dateTime && existing.status === 'Completed' &&
+        inCurrentCycle(existing.ledgerCycleId))
+      .reduce((total, existing) => total + toPaisa(existing.amount), 0);
+    const currentPaymentPaisa = toPaisa(payment.amount);
+    const totalReceivedPaisa = previousReceivedPaisa + currentPaymentPaisa;
+    const totalBill = fromPaisa(totalBillPaisa);
+    const previouslyReceived = fromPaisa(previousReceivedPaisa);
+    const totalReceived = fromPaisa(totalReceivedPaisa);
+    const remainingBalance = fromPaisa(Math.max(0, totalBillPaisa - totalReceivedPaisa));
+    const totalBalance = Math.max(0, totalBalanceBefore ?? fromPaisa(Math.max(0, totalBillPaisa - previousReceivedPaisa)));
+    const note = payment.notes?.trim() || '';
+    const template = settings.whatsAppPaymentTemplate?.trim() || DEFAULT_PAYMENT_TEMPLATE;
     const values: Record<string, string> = {
       customerName: customer.name,
+      customerId: customer.id,
+      mobile: customer.mobile,
       amount: fmtAmount(payment.amount),
+      receivedAmount: fmtAmount(payment.amount),
+      currentPayment: fmtAmount(payment.amount),
+      previouslyReceived: fmtAmount(previouslyReceived),
+      previousReceived: fmtAmount(previouslyReceived),
+      totalReceived: fmtAmount(totalReceived),
+      totalPaymentsReceived: fmtAmount(totalReceived),
+      totalBill: fmtAmount(totalBill),
+      totalOutstanding: fmtAmount(totalBill),
+      totalBalance: fmtAmount(totalBalance),
+      remainingBalance: fmtAmount(remainingBalance),
       date: fmtDateTime(payment.dateTime),
-      balance: fmtAmount(this.calc.customerBalance(customer.id)),
+      balance: fmtAmount(remainingBalance),
       paymentMethod: payment.method,
       shopName: settings.shopName,
+      note,
     };
-    const template = settings.whatsAppPaymentTemplate?.trim() || DEFAULT_PAYMENT_TEMPLATE;
-    const message = template.replace(/\{([^{}]+)\}/g, (token, key: string) => values[key] ?? token);
+    const renderedTemplate = template.replace(/\{([^{}]+)\}/g, (token, key: string) => values[key] ?? token);
+    const requiredFields: Array<{ label: string; valueKey: string; placeholders: string[] }> = [
+      { label: 'Customer', valueKey: 'customerName', placeholders: ['customerName'] },
+      { label: 'Total Bill', valueKey: 'totalBill', placeholders: ['totalBill', 'totalOutstanding'] },
+      { label: 'Previously Received', valueKey: 'previouslyReceived', placeholders: ['previouslyReceived', 'previousReceived'] },
+      { label: 'Current Payment', valueKey: 'currentPayment', placeholders: ['currentPayment', 'receivedAmount', 'amount'] },
+      { label: 'Total Payments Received', valueKey: 'totalReceived', placeholders: ['totalReceived', 'totalPaymentsReceived'] },
+      { label: 'Remaining Balance', valueKey: 'remainingBalance', placeholders: ['remainingBalance', 'balance'] },
+    ];
+    const missingFields = requiredFields
+      .filter(field => !field.placeholders.some(key => template.includes(`{${key}}`)))
+      .map(field => `${field.label}: ${values[field.valueKey]}`);
+    const breakdown = missingFields.length ? `\n\n${missingFields.join('\n')}` : '';
+    const noteSuffix = note && !template.includes('{note}') ? `\n\nNote: ${note}` : '';
+    const message = `${renderedTemplate}${breakdown}${noteSuffix}`;
     const url = `https://wa.me/${mobile}?text=${encodeURIComponent(message)}`;
     if (typeof document === 'undefined') {
       this.toast.show('WhatsApp Unavailable', 'This action is only available in a browser.', 'error');

@@ -15,7 +15,7 @@ public sealed record CustomerDetailDto(string Id, string Name, string Mobile, st
 public sealed record TransactionItemDto(string Description, decimal Quantity, decimal UnitPrice, decimal Total);
 public sealed record TransactionDto(Guid Id, string Reference, string CustomerId, Guid LedgerCycleId, DateTime DateTimeUtc,
     IReadOnlyList<TransactionItemDto> Items, decimal Total, string? Notes, Guid CreatedBy,
-    TransactionStatus Status, bool Reversed);
+    TransactionStatus Status, bool Reversed, string? CreatedByName = null);
 public sealed record PaymentDto(Guid Id, string Reference, string CustomerId, Guid LedgerCycleId, decimal Amount,
     DateTime DateTimeUtc, PaymentMethod Method, string? ReferenceNumber, string? Notes, Guid CreatedBy);
 public sealed record EmployeeDto(Guid Id, string Name, string UserName, string? Mobile, EmployeeRole Role,

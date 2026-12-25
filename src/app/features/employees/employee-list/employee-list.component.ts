@@ -8,11 +8,12 @@ import { ToastService } from '../../../core/services/toast.service';
 import { Employee } from '../../../core/models/employee.model';
 import { esc, fmtDate } from '../../../core/utils/formatters';
 import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-employee-list',
   standalone: true,
-  imports: [RouterLink, ExpandableTextComponent],
+  imports: [RouterLink, ExpandableTextComponent, PaginationComponent],
   template: `
 <div class="page-head">
   <h1>Employees</h1>
@@ -24,7 +25,7 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
       <tr><th>ID</th><th>Name</th><th>Username</th><th>Mobile</th><th>Role</th><th>Status</th><th>Created</th><th>Actions</th></tr>
     </thead>
     <tbody>
-      @for (employee of employees; track employee.id) {
+      @for (employee of pagedEmployees; track employee.id) {
         <tr>
           <td>{{ employee.id }}</td>
           <td><app-expandable-text [text]="employee.name" [limit]="32"></app-expandable-text></td>
@@ -53,6 +54,8 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
       }
     </tbody>
   </table>
+  <app-pagination [totalItems]="employees.length" [page]="page" [pageSize]="pageSize"
+    (pageChange)="page=$event" (pageSizeChange)="pageSize=$event"></app-pagination>
 </div>
 `,
 })
@@ -64,7 +67,13 @@ export class EmployeeListComponent implements OnInit {
   private readonly toast = inject(ToastService);
 
   employees = this.data.getEmployees();
+  page = 1;
+  pageSize = 10;
   fmtDate = fmtDate;
+
+  get pagedEmployees(): Employee[] {
+    return this.employees.slice((this.page - 1) * this.pageSize, this.page * this.pageSize);
+  }
 
   ngOnInit(): void {
     this.layout.setTitle('Employees');

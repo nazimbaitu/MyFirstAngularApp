@@ -14,6 +14,7 @@ export interface Transaction {
   total: number;
   notes?: string;
   createdBy: string;
+  createdByName?: string;
   status: 'Completed' | 'Cancelled';
   reversed: boolean;
 }
