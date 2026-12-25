@@ -36,10 +36,6 @@ import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
           <label>Customer *</label>
           <app-customer-search-select [customers]="customers" [selectedCustomerId]="customerId"
             (selectedCustomerIdChange)="selectCustomer($event)"></app-customer-search-select>
-          <select [(ngModel)]="customerId" (ngModelChange)="selectCustomer($event)" name="customer" aria-label="Select customer">
-            <option value="">Select customer</option>
-            @for(c of customers;track c.id){<option [value]="c.id">{{c.name}} - {{c.mobile}}</option>}
-          </select>
           <div class="field-error">{{errors.customer}}</div>
         </div>
         <div class="form-group"><label>Notes</label><textarea [(ngModel)]="notes" name="notes"></textarea></div>
@@ -55,7 +51,7 @@ import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
               <td><input [(ngModel)]="item.desc" [name]="'desc'+$index" placeholder="Item"></td>
               <td><input type="number" min="0.01" [(ngModel)]="item.qty" [name]="'qty'+$index" (ngModelChange)="recalc(item)"></td>
               <td><input type="number" min="0" [(ngModel)]="item.price" [name]="'price'+$index" (ngModelChange)="recalc(item)"></td>
-              <td class="amount">{{lineTotal(item)|number:'1.2-2'}}</td>
+              <td class="amount">{{item.total|number:'1.2-2'}}</td>
               <td><button class="btn btn-xs btn-danger" type="button" (click)="removeItem($index)" [disabled]="items.length===1"><i class="fas fa-trash"></i></button></td>
             </tr>
           }
@@ -85,26 +81,26 @@ import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
       <thead><tr><th>Item</th><th>Qty</th><th>Total</th></tr></thead>
       <tbody>
         @for(item of items;track $index){
-          @if(item.desc.trim()){<tr><td>{{item.desc}}</td><td>{{item.qty}}</td><td class="amount">{{lineTotal(item)|number:'1.2-2'}}</td></tr>}
+          @if(item.desc.trim()){<tr><td>{{item.desc}}</td><td>{{item.qty}}</td><td class="amount">{{item.total|number:'1.2-2'}}</td></tr>}
         }
       </tbody>
     </table>
-    <div class="khata-slip-total"><span>Grand Total</span><strong>{{grandTotal()|number:'1.2-2'}}</strong></div>
+    <div class="khata-slip-total"><span>Grand Total</span><strong>{{grandTotalAmount|number:'1.2-2'}}</strong></div>
     <small class="text-muted">Reference is assigned when saved.</small>
   </aside>
 </div>`})
 export class NewKhataComponent implements OnInit {
   private layout=inject(LayoutService);private data=inject(DataService);private calc=inject(CalcService);private modal=inject(ModalService);private notifications=inject(NotificationService);private toast=inject(ToastService);private print=inject(PrintService);private router=inject(Router);private api=inject(ApiService);
-  customers:Customer[]=[];customerId='';notes='';items:KhataItem[]=[{desc:'',qty:1,price:0,total:0}];errors:{customer?:string;items?:string}={};isSaving=false;today=new Date();
+  customers:Customer[]=[];customerId='';notes='';items:KhataItem[]=[{desc:'',qty:1,price:0,total:0}];errors:{customer?:string;items?:string}={};isSaving=false;today=new Date();grandTotalAmount=0;private currentCustomer?:Customer;
   customerSummary={opening:0,totalDebit:0,totalCredit:0,current:0};
-  get settings(){return this.data.getSettings();}
+  settings=this.data.getSettings();
   ngOnInit(){this.layout.setTitle('New Khata Entry');this.customers=this.data.getCustomers().filter(c=>c.status==='Active').sort((a,b)=>a.name.localeCompare(b.name));}
-  selectedCustomer():Customer|undefined{return this.customers.find(c=>c.id===this.customerId);}
-  selectCustomer(customerId:string):void{this.customerId=customerId;this.customerSummary=this.customerId?{...this.calc.customerLedger(this.customerId).summary,current:this.calc.customerBalance(this.customerId)}:{opening:0,totalDebit:0,totalCredit:0,current:0};}
-  recalc(item:KhataItem){item.total=fromPaisa(toPaisa(item.qty)*toPaisa(item.price)/100);}
-  lineTotal(item:KhataItem){return fromPaisa(toPaisa(item.qty)*toPaisa(item.price)/100);}
-  grandTotal():number{return this.items.reduce((sum,i)=>sum+toPaisa(i.qty)*toPaisa(i.price)/100,0)/100;}
-  addItem(){this.items.push({desc:'',qty:1,price:0,total:0});}removeItem(i:number){if(this.items.length>1)this.items.splice(i,1);}
+  selectedCustomer():Customer|undefined{return this.currentCustomer;}
+  selectCustomer(customerId:string):void{this.customerId=customerId;this.currentCustomer=this.customers.find(c=>c.id===customerId);this.customerSummary=this.customerId?{...this.calc.customerLedger(this.customerId).summary,current:this.calc.customerBalance(this.customerId)}:{opening:0,totalDebit:0,totalCredit:0,current:0};}
+  recalc(item:KhataItem){item.total=fromPaisa(toPaisa(item.qty)*toPaisa(item.price)/100);this.updateGrandTotal();}
+  private updateGrandTotal():void{this.grandTotalAmount=fromPaisa(this.items.reduce((sum,item)=>sum+toPaisa(item.total),0));}
+  addItem(){this.items.push({desc:'',qty:1,price:0,total:0});this.updateGrandTotal();}
+  removeItem(i:number){if(this.items.length>1){this.items.splice(i,1);this.updateGrandTotal();}}
   save(mode:'save'|'print'='save'){this.errors={};const c=this.selectedCustomer();if(!c)this.errors.customer='Customer is required';if(!this.items.some(i=>i.desc.trim())||this.items.some(i=>!i.desc.trim()||i.qty<=0||i.price<0))this.errors.items='Enter valid item, quantity and price for every row';const totalP=this.items.reduce((sum,i)=>sum+toPaisa(i.qty)*toPaisa(i.price)/100,0);if(totalP<=0)this.errors.items='Grand total must be greater than zero';if(Object.keys(this.errors).length||this.isSaving)return;
     this.modal.confirm('Confirm Khata Entry',`Add khata entry of ${fmtAmount(fromPaisa(totalP))} for ${c!.name}?`,()=>this.commit(c!,totalP,mode));
   }
@@ -113,7 +109,7 @@ export class NewKhataComponent implements OnInit {
     this.isSaving=true;
     try {
     const saved=await this.api.post<any>('/transactions',{customerId:c.id,dateTimeUtc:nowISO(),items:this.items.map(i=>({description:i.desc.trim(),quantity:i.qty,unitPrice:i.price,total:fromPaisa(toPaisa(i.qty)*toPaisa(i.price)/100)})),notes:this.notes.trim()||null});
-    const tx:Transaction={id:saved.id,reference:saved.reference,customerId:saved.customerId,ledgerCycleId:saved.ledgerCycleId,dateTime:saved.dateTimeUtc,items:saved.items.map((i:any)=>({desc:i.description,qty:i.quantity,price:i.unitPrice,total:i.total})),total:saved.total,notes:saved.notes,createdBy:saved.createdBy,status:saved.status===1||saved.status==='Cancelled'?'Cancelled':'Completed',reversed:saved.reversed};
+    const tx:Transaction={id:saved.id,reference:saved.reference,customerId:saved.customerId,ledgerCycleId:saved.ledgerCycleId,dateTime:saved.dateTimeUtc,items:saved.items.map((i:any)=>({desc:i.description,qty:i.quantity,price:i.unitPrice,total:i.total})),total:saved.total,notes:saved.notes,createdBy:saved.createdBy,createdByName:saved.createdByName,status:saved.status===1||saved.status==='Cancelled'?'Cancelled':'Completed',reversed:saved.reversed};
     const txns=this.data.getTransactions().filter(existing=>existing.id!==tx.id);txns.push(tx);this.data.saveTransactions(txns);this.notifications.add('credit','New Khata Entry',`Khata entry of ${fmtAmount(tx.total)} recorded for ${c.name}.`);this.toast.show('Khata Saved','Transaction saved to the database','success');
     if(mode==='print')this.print.printKhataReceipt(tx.id);
     this.modal.open({title:'Khata Entry Saved',body:`<div class="success-panel"><i class="fas fa-circle-check sp-icon"></i><h3>${esc(tx.reference)} saved</h3><p>${fmtAmount(tx.total)}</p></div>`,buttons:[{label:'View Transaction',className:'btn-outline',close:true,onClick:()=>this.router.navigate(['/transactions'])},{label:'Customer Ledger',className:'btn-primary',close:true,onClick:()=>this.router.navigate(['/ledger'],{queryParams:{customer:c.id}})},{label:'New Entry',className:'btn-outline',close:true}]});
@@ -124,5 +120,5 @@ export class NewKhataComponent implements OnInit {
       this.isSaving=false;
     }
   }
-  clear():void{this.items=[{desc:'',qty:1,price:0,total:0}];this.notes='';this.selectCustomer('');this.errors={};}
+  clear():void{this.items=[{desc:'',qty:1,price:0,total:0}];this.updateGrandTotal();this.notes='';this.selectCustomer('');this.errors={};}
 }

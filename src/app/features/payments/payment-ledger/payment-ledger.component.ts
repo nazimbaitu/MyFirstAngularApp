@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnDestroy, OnInit, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -17,11 +17,12 @@ import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
 import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
+import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 
 @Component({
   selector: 'app-payment-ledger',
   standalone: true,
-  imports: [CommonModule, FormsModule, EmptyStateComponent, CurrencyFormatPipe, CustomerSearchSelectComponent, ExpandableTextComponent],
+  imports: [CommonModule, FormsModule, EmptyStateComponent, CurrencyFormatPipe, CustomerSearchSelectComponent, ExpandableTextComponent, PaginationComponent],
   template: `
 <div class="page-head">
   <div><h2>Payment Ledger</h2><p class="subtitle">Customer-wise payment history and summary.</p></div>
@@ -32,8 +33,8 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
     <app-customer-search-select [customers]="customers" [selectedCustomerId]="selectedCustomerId"
       (selectedCustomerIdChange)="selectCustomer($event)"></app-customer-search-select>
   </div>
-  <div class="form-group"><label>From</label><input type="date" [(ngModel)]="dateFrom" (ngModelChange)="loadLedger()"></div>
-  <div class="form-group"><label>To</label><input type="date" [(ngModel)]="dateTo" (ngModelChange)="loadLedger()"></div>
+  <div class="form-group"><label>From</label><input type="date" [(ngModel)]="dateFrom" (ngModelChange)="scheduleLedgerLoad()"></div>
+  <div class="form-group"><label>To</label><input type="date" [(ngModel)]="dateTo" (ngModelChange)="scheduleLedgerLoad()"></div>
   <div class="toolbar-actions">
     <button class="btn btn-outline" (click)="reset()"><i class="fas fa-redo"></i> Reset</button>
     <button class="btn btn-green" (click)="exportExcel()" [disabled]="!hasData()"><i class="fas fa-file-excel"></i> Excel</button>
@@ -61,8 +62,10 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
       <app-empty-state icon="fa-hand-holding-usd" title="No payments found" message="No completed payments for this customer in the selected period."></app-empty-state>
     } @else {
       <div class="table-wrap"><table class="data-table"><thead><tr><th style="width:36px;">#</th><th>Date</th><th>Reference</th><th>Method</th><th>Ref No.</th><th>Notes</th><th class="text-right">Amount</th><th class="text-right">Cumulative</th></tr></thead><tbody>
-        @for (e of ledger.entries; track e.reference; let i = $index) { <tr><td class="text-muted">{{ i + 1 }}</td><td class="nowrap">{{ e.date | date:'dd MMM yyyy, h:mm a' }}</td><td><strong>{{ e.reference }}</strong></td><td><span class="pill pill-active">{{ e.method }}</span></td><td class="text-muted"><app-expandable-text [text]="e.referenceNumber" [limit]="24"></app-expandable-text></td><td><app-expandable-text [text]="e.notes" [limit]="45"></app-expandable-text></td><td class="amount text-green">+{{ e.amount | currencyFormat }}</td><td class="amount">{{ e.cumulativeTotal | currencyFormat }}</td></tr> }
+        @for (e of pagedEntries; track e.reference; let i = $index) { <tr><td class="text-muted">{{ (page - 1) * pageSize + i + 1 }}</td><td class="nowrap">{{ e.date | date:'dd MMM yyyy, h:mm a' }}</td><td><strong>{{ e.reference }}</strong></td><td><span class="pill pill-active">{{ e.method }}</span></td><td class="text-muted"><app-expandable-text [text]="e.referenceNumber" [limit]="24"></app-expandable-text></td><td><app-expandable-text [text]="e.notes" [limit]="45"></app-expandable-text></td><td class="amount text-green">+{{ e.amount | currencyFormat }}</td><td class="amount">{{ e.cumulativeTotal | currencyFormat }}</td></tr> }
       </tbody><tfoot><tr style="font-weight:700;background:#f8fafc;"><td colspan="6" class="text-right">Total</td><td class="amount text-green">{{ ledger.totalPaid | currencyFormat }}</td><td></td></tr></tfoot></table></div>
+      <app-pagination [totalItems]="ledger.entries.length" [page]="page" [pageSize]="pageSize"
+        (pageChange)="page=$event" (pageSizeChange)="pageSize=$event"></app-pagination>
     }
   </div>
 } @else {
@@ -70,7 +73,7 @@ import { ExpandableTextComponent } from '../../../shared/components/expandable-t
 }
 `
 })
-export class PaymentLedgerComponent implements OnInit {
+export class PaymentLedgerComponent implements OnInit, OnDestroy {
   private readonly layout = inject(LayoutService);
   private readonly paymentService = inject(PaymentService);
   private readonly printService = inject(PrintService);
@@ -86,7 +89,10 @@ export class PaymentLedgerComponent implements OnInit {
   ledger: PaymentLedger | null = null;
   loading = false;
   ledgerError = '';
+  page = 1;
+  pageSize = 10;
   private ledgerRequestId = 0;
+  private dateLoadTimer: ReturnType<typeof setTimeout> | undefined;
 
   ngOnInit(): void {
     this.layout.setTitle('Payment Ledger');
@@ -104,9 +110,24 @@ export class PaymentLedgerComponent implements OnInit {
     this.loadLedger();
   }
 
+  ngOnDestroy(): void {
+    if (this.dateLoadTimer) clearTimeout(this.dateLoadTimer);
+  }
+
+  scheduleLedgerLoad(): void {
+    if (this.dateLoadTimer) clearTimeout(this.dateLoadTimer);
+    this.dateLoadTimer = setTimeout(() => {
+      this.dateLoadTimer = undefined;
+      this.loadLedger();
+    }, 160);
+  }
+
   loadLedger(): void {
+    if (this.dateLoadTimer) clearTimeout(this.dateLoadTimer);
+    this.dateLoadTimer = undefined;
     const requestId = ++this.ledgerRequestId;
     this.ledgerError = '';
+    this.page = 1;
     if (!this.selectedCustomerId) {
       this.ledger = null;
       this.loading = false;
@@ -122,6 +143,7 @@ export class PaymentLedgerComponent implements OnInit {
       next: ledger => {
         if (requestId !== this.ledgerRequestId) return;
         this.ledger = ledger;
+        this.page = 1;
         this.loading = false;
         this.changeDetector.markForCheck();
       },
@@ -136,6 +158,8 @@ export class PaymentLedgerComponent implements OnInit {
   }
 
   reset(): void {
+    if (this.dateLoadTimer) clearTimeout(this.dateLoadTimer);
+    this.dateLoadTimer = undefined;
     this.selectedCustomerId = '';
     this.dateFrom = '';
     this.dateTo = '';
@@ -146,6 +170,10 @@ export class PaymentLedgerComponent implements OnInit {
     this.changeDetector.markForCheck();
   }
   hasData(): boolean { return !!this.ledger && this.ledger.entries.length > 0; }
+  get pagedEntries(): PaymentLedger['entries'] {
+    const entries = this.ledger?.entries || [];
+    return entries.slice((this.page - 1) * this.pageSize, this.page * this.pageSize);
+  }
 
   exportExcel(): void {
     if (!this.ledger || !this.hasData()) return;

@@ -199,7 +199,11 @@ public sealed class TransactionHandlers(IApplicationDbContext db, ICurrentUser c
         if (request.From is { } from) query = query.Where(x => x.DateTimeUtc >= from.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         if (request.To is { } to) query = query.Where(x => x.DateTimeUtc < to.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc));
         var list = await query.OrderByDescending(x => x.DateTimeUtc).ToListAsync(ct);
-        return list.Select(Map).ToList();
+        var creatorIds = list.Select(x => x.CreatedBy).Distinct().ToArray();
+        var creatorNames = await db.UserAccounts.AsNoTracking()
+            .Where(x => x.ShopId == current.ShopId && creatorIds.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.UserName, ct);
+        return list.Select(x => Map(x, creatorNames.GetValueOrDefault(x.CreatedBy))).ToList();
     }
     public async Task<TransactionDto> Handle(CreateTransactionCommand request, CancellationToken ct)
     {
@@ -214,12 +218,18 @@ public sealed class TransactionHandlers(IApplicationDbContext db, ICurrentUser c
                 throw new KeyNotFoundException("Customer not found.");
             throw new DomainException("Customer has no active ledger cycle.");
         }
-        var entity = new KhataTransaction(shopId, request.CustomerId, cycle.Id, $"KH-{Guid.NewGuid():N}"[..15],
-            request.DateTimeUtc ?? DateTime.UtcNow, current.UserId ?? Guid.Empty, request.Notes);
+        var createdBy = current.UserId ?? Guid.Empty;
+        var createdByName = await db.UserAccounts.AsNoTracking()
+            .Where(x => x.ShopId == shopId && x.Id == createdBy)
+            .Select(x => x.UserName)
+            .FirstOrDefaultAsync(ct);
+        var reference = $"KH-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid():N}".ToUpperInvariant()[..32];
+        var entity = new KhataTransaction(shopId, request.CustomerId, cycle.Id, reference,
+            request.DateTimeUtc ?? DateTime.UtcNow, createdBy, request.Notes);
         foreach (var item in request.Items) entity.AddItem(item.Description, item.Quantity, item.UnitPrice);
         db.Transactions.Add(entity); await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return Map(entity);
+        return Map(entity, createdByName);
     }
     public async Task<bool> Handle(CancelTransactionCommand request, CancellationToken ct)
     {
@@ -243,9 +253,10 @@ public sealed class TransactionHandlers(IApplicationDbContext db, ICurrentUser c
             x.ClosedAtUtc != null, ct))
             throw new DomainException("Transactions in a closed ledger cycle cannot be modified.");
     }
-    private static TransactionDto Map(KhataTransaction x) => new(x.Id, x.Reference, x.CustomerId, x.LedgerCycleId, x.DateTimeUtc,
-        x.Items.Select(i => new TransactionItemDto(i.Description, i.Quantity, i.UnitPrice, i.Total)).ToList(),
-        x.Total, x.Notes, x.CreatedBy, x.Status, x.Reversed);
+    private static TransactionDto Map(KhataTransaction x, string? createdByName = null) =>
+        new(x.Id, x.Reference, x.CustomerId, x.LedgerCycleId, x.DateTimeUtc,
+            x.Items.Select(i => new TransactionItemDto(i.Description, i.Quantity, i.UnitPrice, i.Total)).ToList(),
+            x.Total, x.Notes, x.CreatedBy, x.Status, x.Reversed, createdByName);
 }
 
 public sealed record GetPaymentsQuery(string? CustomerId = null) : IRequest<IReadOnlyList<PaymentDto>>;

@@ -101,6 +101,7 @@ export class DataSyncService {
       total: x.total,
       notes: x.notes,
       createdBy: x.createdBy,
+      createdByName: x.createdByName,
       status: x.status === 1 || x.status === 'Cancelled' ? 'Cancelled' : 'Completed',
       reversed: x.reversed,
     })));

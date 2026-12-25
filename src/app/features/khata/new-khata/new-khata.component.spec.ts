@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { By } from '@angular/platform-browser';
+import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
 import { Customer } from '../../../core/models/customer.model';
 import { Payment } from '../../../core/models/payment.model';
 import { Transaction } from '../../../core/models/transaction.model';
@@ -64,14 +66,13 @@ describe('NewKhataComponent', () => {
     const fixture = TestBed.createComponent(NewKhataComponent);
     fixture.detectChanges();
     const component = fixture.componentInstance;
-    const customerSelect = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    customerSelect.value = firstCustomer.id;
-    customerSelect.dispatchEvent(new Event('change'));
+    const customerSelect = fixture.debugElement.query(By.directive(CustomerSearchSelectComponent))
+      .componentInstance as CustomerSearchSelectComponent;
+    customerSelect.select(firstCustomer);
     fixture.detectChanges();
     expect(component.customerSummary).toEqual({ opening: 1000, totalDebit: 300, totalCredit: 250, current: 1050 });
 
-    customerSelect.value = secondCustomer.id;
-    customerSelect.dispatchEvent(new Event('change'));
+    customerSelect.select(secondCustomer);
     fixture.detectChanges();
     expect(component.customerSummary).toEqual({ opening: 200, totalDebit: 100, totalCredit: 50, current: 250 });
     expect(component.selectedCustomer()).toEqual(secondCustomer);

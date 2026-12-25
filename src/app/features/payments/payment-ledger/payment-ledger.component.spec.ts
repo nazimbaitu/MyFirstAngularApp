@@ -7,6 +7,7 @@ import { LayoutService } from '../../../core/services/layout.service';
 import { PaymentService } from '../../../core/services/payment.service';
 import { PrintService } from '../../../core/services/print.service';
 import { DataService } from '../../../core/services/data.service';
+import { CalcService } from '../../../core/services/calc.service';
 import { PaymentLedgerComponent } from './payment-ledger.component';
 
 describe('PaymentLedgerComponent', () => {
@@ -45,6 +46,7 @@ describe('PaymentLedgerComponent', () => {
       providers: [
         { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({ customer: customer.id })) } },
         { provide: DataService, useValue: { getCustomers: () => [customer], getSettings: () => ({ shopName: 'Shop' }) } },
+        { provide: CalcService, useValue: { customerBalances: () => new Map([[customer.id, 100]]) } },
         { provide: LayoutService, useValue: { setTitle: vi.fn() } },
         { provide: PaymentService, useValue: { getPaymentLedger: () => of(ledger) } },
         { provide: PrintService, useValue: { printPaymentLedger: vi.fn() } },
@@ -71,6 +73,7 @@ describe('PaymentLedgerComponent', () => {
       providers: [
         { provide: ActivatedRoute, useValue: { queryParamMap } },
         { provide: DataService, useValue: { getCustomers: () => [customer], getSettings: () => ({ shopName: 'Shop' }) } },
+        { provide: CalcService, useValue: { customerBalances: () => new Map([[customer.id, 100]]) } },
         { provide: LayoutService, useValue: { setTitle: vi.fn() } },
         { provide: PaymentService, useValue: { getPaymentLedger } },
         { provide: PrintService, useValue: { printPaymentLedger: vi.fn() } },

@@ -47,7 +47,7 @@ import { ApiService } from '../../../core/services/api.service';
             <label>WhatsApp Payment Message</label>
             <textarea maxlength="1000" [(ngModel)]="settings.whatsAppPaymentTemplate" name="whatsAppPaymentTemplate"
               placeholder=""></textarea>
-            <small class="field-hint">Available placeholders: customerName, amount, date, balance, paymentMethod, and shopName.</small>
+            <small class="field-hint">Placeholders: customerName, customerId, mobile, totalBill, previouslyReceived, currentPayment, totalReceived, remainingBalance, totalBalance, amount, date, balance, paymentMethod, shopName, and note.</small>
           </div>
         </div>
         <button class="btn btn-primary" type="submit">Save Settings</button>
