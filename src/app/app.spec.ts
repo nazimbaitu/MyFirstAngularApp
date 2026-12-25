@@ -74,6 +74,12 @@ describe('AppComponent', () => {
       expect(fixture.nativeElement.querySelectorAll('.dashboard-recent-table tbody tr')).toHaveLength(10);
       expect(fixture.nativeElement.querySelectorAll('.dashboard-outstanding-table tbody tr')).toHaveLength(5);
       expect(fixture.nativeElement.querySelector('app-pagination')).toBeNull();
+      const themeToggle = fixture.nativeElement.querySelector('.theme-toggle') as HTMLButtonElement;
+      expect(themeToggle.getAttribute('aria-checked')).toBe('true');
+      themeToggle.click();
+      fixture.detectChanges();
+      expect(themeToggle.getAttribute('aria-checked')).toBe('false');
+      expect(fixture.nativeElement.querySelector('.dashboard-theme-off')).toBeTruthy();
       fixture.destroy();
     });
 

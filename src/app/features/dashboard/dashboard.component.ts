@@ -38,8 +38,20 @@ interface BalanceComparison {
   selector: 'app-dashboard',
   standalone: true,
   imports: [DecimalPipe, RouterLink, CurrencyFormatPipe, ExpandableTextComponent],
+  styleUrl: './dashboard.component.css',
   template: `
-    <div class="page-head"><div><h1>Dashboard</h1><p class="subtitle">ShopKhata overview</p></div></div>
+    <section class="dashboard-page"
+      [class.dashboard-theme-on]="themeEnabled"
+      [class.dashboard-theme-off]="!themeEnabled">
+    <div class="page-head dashboard-page-head">
+      <div><h1>Dashboard</h1><p class="subtitle">ShopKhata overview</p></div>
+      <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="themeEnabled"
+        [attr.aria-label]="'Dashboard color theme ' + (themeEnabled ? 'on' : 'off')"
+        (click)="toggleTheme()">
+        <span class="theme-toggle-track" aria-hidden="true"><span></span></span>
+        <span>Theme {{themeEnabled ? 'ON' : 'OFF'}}</span>
+      </button>
+    </div>
     <div class="stats-grid">
       <div class="stat-card"><span>Total Customers</span><strong>{{totalCustomers}}</strong></div>
       <div class="stat-card red"><span>Outstanding Receivable</span><strong>{{totalOutstanding|currencyFormat}}</strong></div>
@@ -60,27 +72,38 @@ interface BalanceComparison {
     <div class="dashboard-chart-grid">
       <div class="card">
         <h3 class="card-title"><i class="fas fa-chart-bar"></i> Last 7 Days Activity</h3>
-        <div class="bar-chart">
+        <div class="bar-chart" role="group" aria-label="Khata entries for the last seven days">
           @for (day of chartData; track day.date) {
-            <div class="bar-column"><div class="bar entry" [style.height.%]="day.entryHeight" [title]="day.entries|currencyFormat"></div><small>{{day.label}}</small></div>
+            <div class="bar-column">
+              <span class="bar-value">{{day.entries|currencyFormat}}</span>
+              <div class="bar entry" [style.height.%]="day.entryHeight"
+                [attr.aria-label]="day.label + ': ' + (day.entries|currencyFormat)"
+                [title]="day.label + ': ' + (day.entries|currencyFormat)"></div>
+              <small>{{day.label}}</small>
+            </div>
           }
         </div>
+        <div class="dashboard-chart-legend"><span><i class="entries-dot"></i>Khata entries</span></div>
       </div>
       <div class="card">
         <h3 class="card-title"><i class="fas fa-chart-line"></i> Entries vs. Payments</h3>
         @if (hasActivity) {
           <div class="dashboard-line-chart">
-            <svg viewBox="0 0 700 220" role="img" aria-label="Khata entries and payments over the last seven days" preserveAspectRatio="none">
+            <svg viewBox="0 0 700 220" role="img" aria-label="Khata entries and payments over the last seven days">
               <line x1="35" y1="30" x2="665" y2="30" class="chart-grid-line"></line>
               <line x1="35" y1="105" x2="665" y2="105" class="chart-grid-line"></line>
               <line x1="35" y1="180" x2="665" y2="180" class="chart-grid-line"></line>
               <polyline [attr.points]="linePoints('entries')" class="dashboard-line entries-line"></polyline>
               <polyline [attr.points]="linePoints('payments')" class="dashboard-line payments-line"></polyline>
-              @for (point of chartPoints('entries'); track point.x) {
-                <circle [attr.cx]="point.x" [attr.cy]="point.y" r="4" class="chart-point entries-point"></circle>
+              @for (point of chartPoints('entries'); track point.x; let index = $index) {
+                <circle [attr.cx]="point.x" [attr.cy]="point.y" r="4" class="chart-point entries-point">
+                  <title>{{chartData[index].label}} Khata entries: {{chartData[index].entries|currencyFormat}}</title>
+                </circle>
               }
-              @for (point of chartPoints('payments'); track point.x) {
-                <circle [attr.cx]="point.x" [attr.cy]="point.y" r="4" class="chart-point payments-point"></circle>
+              @for (point of chartPoints('payments'); track point.x; let index = $index) {
+                <circle [attr.cx]="point.x" [attr.cy]="point.y" r="4" class="chart-point payments-point">
+                  <title>{{chartData[index].label}} Payments: {{chartData[index].payments|currencyFormat}}</title>
+                </circle>
               }
             </svg>
             <div class="dashboard-chart-labels">@for (day of chartData; track day.date) { <small>{{day.label}}</small> }</div>
@@ -99,10 +122,14 @@ interface BalanceComparison {
             <svg class="activity-doughnut" viewBox="0 0 120 120" role="img" aria-label="Distribution of khata entries and payments">
               <circle cx="60" cy="60" r="52" class="doughnut-track"></circle>
               <circle cx="60" cy="60" r="52" class="doughnut-segment entries-segment"
-                [attr.stroke-dasharray]="entryCircumference + ' ' + doughnutCircumference"></circle>
+                [attr.stroke-dasharray]="entryCircumference + ' ' + doughnutCircumference">
+                <title>Khata entries: {{entryActivityTotal|currencyFormat}} ({{entryShare|number:'1.0-0'}}%)</title>
+              </circle>
               <circle cx="60" cy="60" r="52" class="doughnut-segment payments-segment"
                 [attr.stroke-dasharray]="paymentCircumference + ' ' + doughnutCircumference"
-                [attr.stroke-dashoffset]="-entryCircumference"></circle>
+                [attr.stroke-dashoffset]="-entryCircumference">
+                <title>Payments: {{paymentActivityTotal|currencyFormat}} ({{100-entryShare|number:'1.0-0'}}%)</title>
+              </circle>
               <text x="60" y="57" text-anchor="middle" class="doughnut-total">{{activityTotal|currencyFormat}}</text>
               <text x="60" y="72" text-anchor="middle" class="doughnut-caption">7-day total</text>
             </svg>
@@ -138,7 +165,7 @@ interface BalanceComparison {
       </div>
     </div>
     <div class="dashboard-grid">
-      <div class="card">
+      <div class="card dashboard-recent-card">
         <h3 class="card-title">Recent Khata Transactions</h3>
         <div class="table-wrap dashboard-recent-scroll"><table class="data-table dashboard-recent-table">
           <thead><tr><th>Ref</th><th>Customer</th><th>Items</th><th>Amount</th><th>Date</th></tr></thead>
@@ -151,7 +178,7 @@ interface BalanceComparison {
           </tbody>
         </table></div>
       </div>
-      <div class="card">
+      <div class="card dashboard-recent-card">
         <h3 class="card-title">Recent Payments</h3>
         <div class="table-wrap dashboard-recent-scroll"><table class="data-table dashboard-recent-table payments-recent-table">
           <thead><tr><th>Ref</th><th>Customer</th><th>Amount</th><th>Date</th></tr></thead>
@@ -186,6 +213,7 @@ interface BalanceComparison {
         </tbody>
       </table></div>
     </div>
+    </section>
   `,
 })
 export class DashboardComponent implements OnInit {
@@ -209,6 +237,7 @@ export class DashboardComponent implements OnInit {
   topOutstanding: DashboardCustomer[] = [];
   chartData: ActivityDay[] = [];
   balanceComparison: BalanceComparison[] = [];
+  themeEnabled = true;
   fmtDate = fmtDateTime;
   private customerNames = new Map<string, string>();
   readonly doughnutCircumference = 2 * Math.PI * 52;
@@ -239,6 +268,10 @@ export class DashboardComponent implements OnInit {
 
   get paymentCircumference(): number {
     return this.doughnutCircumference * this.paymentActivityTotal / (this.activityTotal || 1);
+  }
+
+  toggleTheme(): void {
+    this.themeEnabled = !this.themeEnabled;
   }
 
   linePoints(series: 'entries' | 'payments'): string {
