@@ -7,7 +7,7 @@ import { Transaction } from '../../core/models/transaction.model';
 import { CalcService } from '../../core/services/calc.service';
 import { DataService } from '../../core/services/data.service';
 import { LayoutService } from '../../core/services/layout.service';
-import { fmtDateTime } from '../../core/utils/formatters';
+import { fmtDateTime, referenceDisplay } from '../../core/utils/formatters';
 import { CurrencyFormatPipe } from '../../shared/pipes/currency-format.pipe';
 import { ExpandableTextComponent } from '../../shared/components/expandable-text/expandable-text.component';
 
@@ -40,13 +40,11 @@ interface BalanceComparison {
   imports: [DecimalPipe, RouterLink, CurrencyFormatPipe, ExpandableTextComponent],
   styleUrl: './dashboard.component.css',
   template: `
-    <section class="dashboard-page"
-      [class.dashboard-theme-on]="themeEnabled"
-      [class.dashboard-theme-off]="!themeEnabled">
+    <section class="dashboard-page" [class.theme-enabled]="themeEnabled">
     <div class="page-head dashboard-page-head">
       <div><h1>Dashboard</h1><p class="subtitle">ShopKhata overview</p></div>
       <button type="button" class="theme-toggle" role="switch" [attr.aria-checked]="themeEnabled"
-        [attr.aria-label]="'Dashboard color theme ' + (themeEnabled ? 'on' : 'off')"
+        [attr.aria-label]="'Application color theme ' + (themeEnabled ? 'on' : 'off')"
         (click)="toggleTheme()">
         <span class="theme-toggle-track" aria-hidden="true"><span></span></span>
         <span>Theme {{themeEnabled ? 'ON' : 'OFF'}}</span>
@@ -171,7 +169,7 @@ interface BalanceComparison {
           <thead><tr><th>Ref</th><th>Customer</th><th>Items</th><th>Amount</th><th>Date</th></tr></thead>
           <tbody>
             @for (transaction of recentTransactions; track transaction.id) {
-              <tr><td>{{transaction.reference}}</td><td><app-expandable-text [text]="customerName(transaction.customerId)" [limit]="28"></app-expandable-text></td>
+              <tr><td>{{referenceDisplay(transaction.reference)}}</td><td><app-expandable-text [text]="customerName(transaction.customerId)" [limit]="28"></app-expandable-text></td>
                 <td><app-expandable-text [text]="itemSummary(transaction.items)"></app-expandable-text></td>
                 <td class="amount">{{transaction.total|currencyFormat}}</td><td>{{fmtDate(transaction.dateTime)}}</td></tr>
             } @empty { <tr><td colspan="5" class="text-center">No transactions</td></tr> }
@@ -239,6 +237,7 @@ export class DashboardComponent implements OnInit {
   balanceComparison: BalanceComparison[] = [];
   themeEnabled = true;
   fmtDate = fmtDateTime;
+  referenceDisplay = referenceDisplay;
   private customerNames = new Map<string, string>();
   readonly doughnutCircumference = 2 * Math.PI * 52;
 
@@ -272,6 +271,7 @@ export class DashboardComponent implements OnInit {
 
   toggleTheme(): void {
     this.themeEnabled = !this.themeEnabled;
+    this.layout.setDarkMode(!this.themeEnabled);
   }
 
   linePoints(series: 'entries' | 'payments'): string {
@@ -288,6 +288,7 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.layout.setTitle('Dashboard');
+    this.themeEnabled = !this.layout.darkMode;
     const customers = this.data.getCustomers();
     const transactions = this.data.getTransactions();
     const payments = this.data.getPayments();

@@ -17,7 +17,7 @@ import { FormsModule } from '@angular/forms';
               </select>
             </label>
             <button type="button" class="page-btn" (click)="goTo(currentPage - 1)"
-              [disabled]="currentPage <= 1" aria-label="Previous page">Previous</button>
+              [disabled]="currentPage <= 1" aria-label="Previous page">Pre</button>
             @for (pageNumber of pages; track pageNumber) {
               <button type="button" class="page-btn" [class.active]="currentPage === pageNumber"
                 [attr.aria-current]="currentPage === pageNumber ? 'page' : null"

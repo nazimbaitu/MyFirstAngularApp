@@ -35,3 +35,40 @@ export function esc(str: unknown): string {
   if (str === null || str === undefined) return '';
   return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+export function referenceDisplay(reference: string): string {
+  const value = reference.trim();
+  const dateSuffix = /([- ]+|[\[(])(\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})(?:[\])])?\s*$/;
+  const match = dateSuffix.exec(value);
+  if (!match) return value;
+  const dateParts = match[2].split(/[-/]/).map(Number);
+  const yearFirst = match[2].startsWith(String(dateParts[0]).padStart(4, '0'));
+  const year = yearFirst ? dateParts[0] : dateParts[2];
+  const month = yearFirst ? dateParts[1] : dateParts[1];
+  const day = yearFirst ? dateParts[2] : dateParts[0];
+  const validDate = year >= 1900 && year <= 2100 && month >= 1 && month <= 12
+    && day >= 1 && day <= new Date(year, month, 0).getDate();
+  const prefix = value.slice(0, match.index).trimEnd();
+  if (!validDate || (match[1].includes('-') && !/\d/.test(prefix))) return value;
+  return prefix;
+}
+export function imageUrlToPngDataUrl(url: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const image = new Image();
+    image.crossOrigin = 'anonymous';
+    image.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = image.naturalWidth;
+        canvas.height = image.naturalHeight;
+        const context = canvas.getContext('2d');
+        if (!context) { resolve(null); return; }
+        context.drawImage(image, 0, 0);
+        resolve(canvas.toDataURL('image/png'));
+      } catch {
+        resolve(null);
+      }
+    };
+    image.onerror = () => resolve(null);
+    image.src = url;
+  });
+}

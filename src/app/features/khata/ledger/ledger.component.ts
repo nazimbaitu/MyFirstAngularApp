@@ -10,7 +10,7 @@ import { CustomerLedgerCycle, CustomerLedgerReport } from '../../../core/models/
 import { PrintService } from '../../../core/services/print.service';
 import { ModalService } from '../../../core/services/modal.service';
 import { ToastService } from '../../../core/services/toast.service';
-import { fmtAmount, fmtDateTime } from '../../../core/utils/formatters';
+import { fmtAmount, fmtDateTime, referenceDisplay } from '../../../core/utils/formatters';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
@@ -19,6 +19,8 @@ import { PaginationComponent } from '../../../shared/components/pagination/pagin
 import * as XLSX from 'xlsx';
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import { ApiService } from '../../../core/services/api.service';
+import { imageUrlToPngDataUrl } from '../../../core/utils/formatters';
 
 @Component({
   selector: 'app-ledger',
@@ -75,7 +77,7 @@ import autoTable from 'jspdf-autotable';
     <table class="data-table">
       <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th>Debit (Khata)</th><th>Credit (Payment)</th><th>Running Balance</th></tr></thead>
       <tbody>@for(e of pagedEntries;track e.reference+e.date){
-        <tr><td>{{fmtDate(e.date)}}</td><td>{{e.reference}}</td><td><app-expandable-text [text]="e.description"></app-expandable-text></td>
+        <tr><td>{{fmtDate(e.date)}}</td><td>{{referenceDisplay(e.reference)}}</td><td><app-expandable-text [text]="e.description"></app-expandable-text></td>
           <td class="amount text-orange">{{e.debit?fmtAmount(e.debit):'—'}}</td>
           <td class="amount text-green">{{e.credit?fmtAmount(e.credit):'—'}}</td>
           <td class="amount">{{e.runningBalance|currencyFormat}}</td>
@@ -102,6 +104,7 @@ export class LedgerComponent implements OnInit {
   private readonly print = inject(PrintService);
   private readonly modal = inject(ModalService);
   private readonly toast = inject(ToastService);
+  private readonly api = inject(ApiService);
 
   customers = this.data.getCustomers();
   customerId = '';
@@ -119,6 +122,7 @@ export class LedgerComponent implements OnInit {
   pageSize = 10;
   fmtDate = fmtDateTime;
   fmtAmount = fmtAmount;
+  referenceDisplay = referenceDisplay;
   private requestVersion = 0;
 
   ngOnInit(): void {
@@ -215,7 +219,7 @@ export class LedgerComponent implements OnInit {
   exportExcel(): void {
     if (!this.customerId || !this.filtered.length) return;
     const rows = this.filtered.map(entry => [
-      fmtDateTime(entry.date), entry.reference, entry.description, entry.debit || 0,
+      fmtDateTime(entry.date), referenceDisplay(entry.reference), entry.description, entry.debit || 0,
       entry.credit || 0, entry.runningBalance || 0,
     ]);
     const sheet = XLSX.utils.aoa_to_sheet([
@@ -230,12 +234,17 @@ export class LedgerComponent implements OnInit {
     XLSX.writeFile(book, `ledger-${this.fileName()}.xlsx`);
   }
 
-  exportPdf(): void {
+  async exportPdf(): Promise<void> {
     if (!this.customerId || !this.filtered.length) return;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
     const pageWidth = doc.internal.pageSize.getWidth();
     doc.setFontSize(14);
     doc.text(`${this.customerName()} - Customer Ledger`, pageWidth / 2, 12, { align: 'center' });
+    const customer = this.customers.find(item => item.id === this.customerId);
+    if (customer?.photoUrl) {
+      const photo = await imageUrlToPngDataUrl(this.api.assetUrl(customer.photoUrl));
+      if (photo) doc.addImage(photo, 'PNG', pageWidth - 37, 5, 24, 24);
+    }
     doc.setFontSize(8);
     const summaryText = `Opening: ${fmtAmount(this.summary.opening)} | Khata: ${fmtAmount(this.summary.totalDebit)} | Payments: ${fmtAmount(this.summary.totalCredit)} | Balance: ${fmtAmount(this.summary.current)}`;
     const summaryLines = doc.splitTextToSize(summaryText, pageWidth - 24);
@@ -251,10 +260,20 @@ export class LedgerComponent implements OnInit {
       columnStyles: { 0: { cellWidth: 31 }, 1: { cellWidth: 22 }, 2: { cellWidth: 55 }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' } },
       head: [['Date', 'Reference', 'Description', 'Debit', 'Credit', 'Balance']],
       body: this.filtered.map(entry => [
-        fmtDateTime(entry.date), entry.reference, entry.description, fmtAmount(entry.debit),
+        fmtDateTime(entry.date), referenceDisplay(entry.reference), entry.description, fmtAmount(entry.debit),
         fmtAmount(entry.credit), fmtAmount(entry.runningBalance || 0),
       ]),
     });
+    const finalTable = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable;
+    let signatureY = (finalTable?.finalY || 28) + 10;
+    if (signatureY > doc.internal.pageSize.getHeight() - 24) {
+      doc.addPage();
+      signatureY = 24;
+    }
+    doc.line(pageWidth - 78, signatureY, pageWidth - 12, signatureY);
+    const settings = this.data.getSettings();
+    doc.setFontSize(8);
+    doc.text(`Authorized Signature / ${settings.ownerName || 'Owner'} — ${settings.shopName}`, pageWidth - 78, signatureY + 5);
     doc.save(`ledger-${this.fileName()}.pdf`);
   }
 

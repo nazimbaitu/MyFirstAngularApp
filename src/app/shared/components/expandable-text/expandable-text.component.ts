@@ -98,7 +98,7 @@ export class ExpandableTextComponent implements OnDestroy {
       popover.textContent = this.fullText;
       popover.addEventListener('mouseenter', () => this.clearCloseTimer());
       popover.addEventListener('mouseleave', () => this.scheduleClose());
-      document.body.appendChild(popover);
+      (document.querySelector('.app-root') || document.body).appendChild(popover);
       this.popover = popover;
       window.addEventListener('scroll', this.scrollHandler, true);
       window.addEventListener('resize', this.scrollHandler);

@@ -9,7 +9,7 @@ import { NotificationService } from '../../../core/services/notification.service
 import { ToastService } from '../../../core/services/toast.service';
 import { Customer } from '../../../core/models/customer.model';
 import { Transaction } from '../../../core/models/transaction.model';
-import { fmtAmount, fmtDateTime, esc } from '../../../core/utils/formatters';
+import { fmtAmount, fmtDateTime, esc, referenceDisplay } from '../../../core/utils/formatters';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { ExpandableTextComponent } from '../../../shared/components/expandable-text/expandable-text.component';
@@ -33,11 +33,11 @@ export class TransactionsComponent implements OnInit, OnDestroy {
   selectCustomer(customerId:string){this.customerId=customerId;this.apply();}
   sort(key:string,initial=false){if(!initial&&key==='amount'){this.filtered.sort((a,b)=>(a.total-b.total)*(this.desc?1:-1));this.desc=!this.desc;}else if(!initial){this.desc=!this.desc;this.filtered.sort((a,b)=>b.dateTime.localeCompare(a.dateTime)*(this.desc?-1:1));}}
   get paged(){return this.filtered.slice((this.page-1)*this.pageSize,this.page*this.pageSize);}
-  referenceLabel(reference:string){const suffix=reference.trim().replace(/^KH-?/i,'').toUpperCase();return `KH-${suffix}`;}
+  referenceLabel(reference:string){const suffix=referenceDisplay(reference).replace(/^KH-?/i,'').toUpperCase();return `KH-${suffix}`;}
   createdByLabel(transaction:Transaction){return transaction.createdByName||`Unknown user (${transaction.createdBy.slice(0,8).toUpperCase()})`;}
   customerName(id:string){return this.customersById.get(id)?.name||'Unknown';}summary(t:Transaction){return t.items.map(i=>i.desc).join(', ');}
   view(t:Transaction){const rows=t.items.map(i=>`<tr><td>${esc(i.desc)}</td><td>${i.qty}</td><td>${fmtAmount(i.price)}</td><td>${fmtAmount(i.total)}</td></tr>`).join('');this.modal.open({title:`Transaction ${esc(this.referenceLabel(t.reference))}`,body:`<p><b>Customer:</b> ${esc(this.customerName(t.customerId))}<br><b>Date:</b> ${esc(fmtDateTime(t.dateTime))}</p><table class="data-table"><thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Total</th></tr></thead><tbody>${rows}</tbody></table><p class="text-right"><b>Total: ${fmtAmount(t.total)}</b></p>`,buttons:[{label:'Close',className:'btn-outline',close:true}]});}
-  reverse(t:Transaction){this.modal.confirm(`Reverse ${t.reference}?`,`This will cancel and reverse the khata entry.`,()=>{void this.cancel(t);});}
+  reverse(t:Transaction){this.modal.confirm(`Reverse ${referenceDisplay(t.reference)}?`,`This will cancel and reverse the khata entry.`,()=>{void this.cancel(t);});}
   private async cancel(t:Transaction):Promise<void>{
     if(this.operationInFlight.has(t.id))return;
     this.operationInFlight.add(t.id);
@@ -49,7 +49,7 @@ export class TransactionsComponent implements OnInit, OnDestroy {
     }catch(error:unknown){this.toast.show('Cancel Failed',error instanceof Error?error.message:'Could not cancel transaction','error');}
     finally{this.operationInFlight.delete(t.id);}
   }
-  uncancel(t:Transaction){this.modal.confirm(`Un-cancel ${t.reference}?`,'This will restore the transaction and include it in the customer balance again.',()=>{void this.restore(t);});}
+  uncancel(t:Transaction){this.modal.confirm(`Un-cancel ${referenceDisplay(t.reference)}?`,'This will restore the transaction and include it in the customer balance again.',()=>{void this.restore(t);});}
   private async restore(t:Transaction):Promise<void>{
     if(this.operationInFlight.has(t.id))return;
     this.operationInFlight.add(t.id);

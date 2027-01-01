@@ -22,7 +22,11 @@ import { ApiService } from '../../../core/services/api.service';
           <div class="form-group full"><label>Address</label><input [(ngModel)]="settings.address" name="address"></div>
           <div class="form-group full image-setting">
             <label>Shop Logo</label>
-            @if (settings.logo || logoPreview) { <img class="image-preview logo-preview" [src]="imageSource('logo')" alt="Shop logo preview"> }
+            @if (settings.logo || logoPreview) {
+              @if (!logoPreviewFailed) { <img class="image-preview logo-preview" [src]="imageSource('logo')" alt="Shop logo preview" (error)="logoPreviewFailed = true"> }
+              @else { <small class="image-error" role="status">Logo preview could not be loaded.</small> }
+              <small class="field-hint">{{ logoFile ? 'Selected file: ' : 'Saved file: ' }}{{ imageFileName('logo') }}</small>
+            }
             <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               (change)="selectImage($event, 'logo')" aria-label="Choose shop logo">
             <small class="field-hint">JPG, PNG, or WEBP; maximum 2 MB.</small>
@@ -33,7 +37,11 @@ import { ApiService } from '../../../core/services/api.service';
           </div>
           <div class="form-group full image-setting">
             <label>Owner Profile Image</label>
-            @if (settings.ownerPhotoUrl || ownerPhotoPreview) { <img class="image-preview owner-preview" [src]="imageSource('owner-photo')" alt="Owner profile preview"> }
+            @if (settings.ownerPhotoUrl || ownerPhotoPreview) {
+              @if (!ownerPhotoPreviewFailed) { <img class="image-preview owner-preview" [src]="imageSource('owner-photo')" alt="Owner profile preview" (error)="ownerPhotoPreviewFailed = true"> }
+              @else { <small class="image-error" role="status">Owner image preview could not be loaded.</small> }
+              <small class="field-hint">{{ ownerPhotoFile ? 'Selected file: ' : 'Saved file: ' }}{{ imageFileName('owner-photo') }}</small>
+            }
             <input type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
               (change)="selectImage($event, 'owner-photo')" aria-label="Choose owner profile image">
             <small class="field-hint">JPG, PNG, or WEBP; maximum 2 MB.</small>
@@ -59,6 +67,7 @@ import { ApiService } from '../../../core/services/api.service';
     .image-preview{object-fit:contain;border:1px solid #e2e8f0;border-radius:8px;background:#fff;padding:6px}
     .logo-preview{width:160px;height:90px}
     .owner-preview{width:104px;height:104px;border-radius:50%}
+    .image-error{color:#b91c1c}
   `],
 })
 export class ShopSettingsComponent implements OnInit {
@@ -71,6 +80,8 @@ export class ShopSettingsComponent implements OnInit {
   ownerPhotoFile: File | null = null;
   logoPreview = '';
   ownerPhotoPreview = '';
+  logoPreviewFailed = false;
+  ownerPhotoPreviewFailed = false;
   uploadingImage: 'logo' | 'owner-photo' | null = null;
 
   ngOnInit(): void {
@@ -101,6 +112,13 @@ export class ShopSettingsComponent implements OnInit {
     return path ? this.api.assetUrl(path) : null;
   }
 
+  imageFileName(imageType: 'logo' | 'owner-photo'): string {
+    const file = imageType === 'logo' ? this.logoFile : this.ownerPhotoFile;
+    if (file) return file.name;
+    const path = imageType === 'logo' ? this.settings.logo : this.settings.ownerPhotoUrl;
+    return path ? path.split(/[?#]/)[0].split('/').pop() || '' : '';
+  }
+
   selectImage(event: Event, imageType: 'logo' | 'owner-photo'): void {
     const input = event.currentTarget as HTMLInputElement;
     const file = input.files?.[0];
@@ -123,9 +141,11 @@ export class ShopSettingsComponent implements OnInit {
       if (imageType === 'logo') {
         this.logoFile = file;
         this.logoPreview = reader.result;
+        this.logoPreviewFailed = false;
       } else {
         this.ownerPhotoFile = file;
         this.ownerPhotoPreview = reader.result;
+        this.ownerPhotoPreviewFailed = false;
       }
     };
     reader.onerror = () => this.toast.show('Preview Failed', 'Could not read the selected image.', 'error');
@@ -147,9 +167,11 @@ export class ShopSettingsComponent implements OnInit {
       if (imageType === 'logo') {
         this.logoFile = null;
         this.logoPreview = '';
+        this.logoPreviewFailed = false;
       } else {
         this.ownerPhotoFile = null;
         this.ownerPhotoPreview = '';
+        this.ownerPhotoPreviewFailed = false;
       }
       this.toast.show('Image Uploaded', imageType === 'logo' ? 'Shop logo saved.' : 'Owner image saved.', 'success');
     } catch (error: unknown) {

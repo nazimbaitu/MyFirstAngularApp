@@ -1,5 +1,6 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { LayoutService } from '../../../core/services/layout.service';
 import { DataService } from '../../../core/services/data.service';
 import { ToastService } from '../../../core/services/toast.service';
@@ -26,7 +27,7 @@ interface ProfileUpdateResponse {
   template: `
 <div class="page-head"><h1>My Profile &amp; Login</h1></div>
 <div class="card profile-layout">
-  <div class="profile-avatar">{{ initials(profile.name) }}</div>
+  <div class="profile-avatar">@if(settings.ownerPhotoUrl && !ownerImageFailed){<img [src]="api.assetUrl(settings.ownerPhotoUrl)" [alt]="profile.name || 'Shop owner'" (error)="ownerImageFailed=true">} @else {<span>{{ initials(profile.name) }}</span>}</div>
   <div>
     <form (ngSubmit)="save()">
       <div class="form-grid">
@@ -84,17 +85,24 @@ export class ProfileComponent implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly api = inject(ApiService);
   private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly destroyRef = inject(DestroyRef);
 
   profile: UserProfile = this.data.getProfile();
+  settings = this.data.getSettings();
   currentPassword = '';
   newPassword = '';
   confirmPassword = '';
   saving = false;
   error = '';
+  ownerImageFailed = false;
   initials = initials;
 
   ngOnInit(): void {
     this.layout.setTitle('My Profile & Login');
+    this.data.settings$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(settings => {
+      this.settings = settings;
+      this.ownerImageFailed = false;
+    });
   }
 
   async save(): Promise<void> {
