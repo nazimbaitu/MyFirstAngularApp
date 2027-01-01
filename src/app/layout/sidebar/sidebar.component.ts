@@ -1,6 +1,7 @@
-import { Component, inject } from '@angular/core';
+import { Component, DestroyRef, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DataService } from '../../core/services/data.service';
 import { LayoutService } from '../../core/services/layout.service';
 import { NotificationService } from '../../core/services/notification.service';
@@ -8,7 +9,7 @@ import { ApiService } from '../../core/services/api.service';
 @Component({ selector:'app-sidebar', standalone:true, imports:[AsyncPipe,RouterLink,RouterLinkActive], template:`
 @if (layout.sidebarOpen$ | async) { <div class="sidebar-overlay" (click)="layout.closeSidebar()"></div> }
 <aside class="sidebar" [class.open]="(layout.sidebarOpen$ | async)">
-<div class="brand"><a routerLink="/dashboard" aria-label="Go to Dashboard">@if (settings.logo) { <img [src]="api.assetUrl(settings.logo)" alt="Logo"> } @else { <i class="fas fa-store brand-icon"></i> }<div><strong>{{settings.shopName}}</strong><small>Management</small></div></a></div>
+<div class="brand"><a routerLink="/dashboard" aria-label="Go to Dashboard" (click)="layout.closeSidebar()">@if (settings.logo && !logoImageFailed) { <img [src]="api.assetUrl(settings.logo)" alt="Shop logo" (error)="logoImageFailed=true"> } @else { <i class="fas fa-store brand-icon"></i> }<div><strong>{{settings.shopName}}</strong><small>Management</small></div></a></div>
 <nav>
 <a routerLink="/dashboard" routerLinkActive="active" (click)="layout.closeSidebar()"><i class="fas fa-chart-pie"></i><span>Dashboard</span></a>
 <div class="nav-dropdown" [class.open]="openMenu === 'customers'" (mouseenter)="openMenuOnHover('customers')" (mouseleave)="closeMenuOnLeave()">
@@ -37,12 +38,19 @@ import { ApiService } from '../../core/services/api.service';
   <div class="nav-dropdown-menu"><a routerLink="/settings/shop" routerLinkActive="active" (click)="layout.closeSidebar()"><i class="fas fa-store-alt"></i> Shop Settings</a><a routerLink="/settings/receipt" routerLinkActive="active" (click)="layout.closeSidebar()"><i class="fas fa-receipt"></i> Receipt Settings</a><a routerLink="/profile" routerLinkActive="active" (click)="layout.closeSidebar()"><i class="fas fa-user-shield"></i> Account &amp; Login</a></div>
 </div>
 <a routerLink="/profile" routerLinkActive="active" (click)="layout.closeSidebar()"><i class="fas fa-user-circle"></i> My Profile</a>
-</nav><div class="sidebar-footer">Shop management</div></aside>` })
+</nav><div class="sidebar-footer">| Nazim developer Shop management |</div></aside>` })
 export class SidebarComponent {
   layout=inject(LayoutService); notificationService=inject(NotificationService);
   api=inject(ApiService);
-  private data=inject(DataService); settings=this.data.getSettings();
+  private data=inject(DataService); private readonly destroyRef = inject(DestroyRef); settings=this.data.getSettings();
+  logoImageFailed = false;
   openMenu = '';
+  constructor() {
+    this.data.settings$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(settings => {
+      this.settings = settings;
+      this.logoImageFailed = false;
+    });
+  }
   toggleMenu(menu: string): void {
     this.openMenu = this.openMenu === menu ? '' : menu;
   }

@@ -11,7 +11,7 @@ import { ToastService } from '../../../core/services/toast.service';
 import { PrintService } from '../../../core/services/print.service';
 import { Customer } from '../../../core/models/customer.model';
 import { KhataItem, Transaction } from '../../../core/models/transaction.model';
-import { fmtAmount, nowISO, esc, toPaisa, fromPaisa } from '../../../core/utils/formatters';
+import { fmtAmount, nowISO, esc, toPaisa, fromPaisa, referenceDisplay } from '../../../core/utils/formatters';
 import { ApiService } from '../../../core/services/api.service';
 import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
@@ -112,7 +112,7 @@ export class NewKhataComponent implements OnInit {
     const tx:Transaction={id:saved.id,reference:saved.reference,customerId:saved.customerId,ledgerCycleId:saved.ledgerCycleId,dateTime:saved.dateTimeUtc,items:saved.items.map((i:any)=>({desc:i.description,qty:i.quantity,price:i.unitPrice,total:i.total})),total:saved.total,notes:saved.notes,createdBy:saved.createdBy,createdByName:saved.createdByName,status:saved.status===1||saved.status==='Cancelled'?'Cancelled':'Completed',reversed:saved.reversed};
     const txns=this.data.getTransactions().filter(existing=>existing.id!==tx.id);txns.push(tx);this.data.saveTransactions(txns);this.notifications.add('credit','New Khata Entry',`Khata entry of ${fmtAmount(tx.total)} recorded for ${c.name}.`);this.toast.show('Khata Saved','Transaction saved to the database','success');
     if(mode==='print')this.print.printKhataReceipt(tx.id);
-    this.modal.open({title:'Khata Entry Saved',body:`<div class="success-panel"><i class="fas fa-circle-check sp-icon"></i><h3>${esc(tx.reference)} saved</h3><p>${fmtAmount(tx.total)}</p></div>`,buttons:[{label:'View Transaction',className:'btn-outline',close:true,onClick:()=>this.router.navigate(['/transactions'])},{label:'Customer Ledger',className:'btn-primary',close:true,onClick:()=>this.router.navigate(['/ledger'],{queryParams:{customer:c.id}})},{label:'New Entry',className:'btn-outline',close:true}]});
+    this.modal.open({title:'Khata Entry Saved',body:`<div class="success-panel"><i class="fas fa-circle-check sp-icon"></i><h3>${esc(referenceDisplay(tx.reference))} saved</h3><p>${fmtAmount(tx.total)}</p></div>`,buttons:[{label:'View Transaction',className:'btn-outline',close:true,onClick:()=>this.router.navigate(['/transactions'])},{label:'Customer Ledger',className:'btn-primary',close:true,onClick:()=>this.router.navigate(['/ledger'],{queryParams:{customer:c.id}})},{label:'New Entry',className:'btn-outline',close:true}]});
     this.clear();
     } catch (error:any) {
       this.toast.show('Save Failed',error?.message||'Could not save transaction','error');

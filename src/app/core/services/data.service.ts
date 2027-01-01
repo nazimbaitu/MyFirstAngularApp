@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { BehaviorSubject } from 'rxjs';
 import { StorageService } from './storage.service';
 import { Customer } from '../models/customer.model';
 import { Transaction } from '../models/transaction.model';
@@ -17,8 +18,9 @@ const KEYS = {
 @Injectable({ providedIn: 'root' })
 export class DataService {
   private storage = inject(StorageService);
+  readonly settings$ = new BehaviorSubject<ShopSettings>(this.getSettings());
   getSettings(): ShopSettings { return this.storage.get(KEYS.SETTINGS, { shopName:'', ownerName:'', logo:'', ownerPhotoUrl:'', mobile:'', address:'', currency:'', receiptFooter:'', whatsAppPaymentTemplate:'' }); }
-  saveSettings(s: ShopSettings): void { this.storage.set(KEYS.SETTINGS, s); }
+  saveSettings(s: ShopSettings): void { this.storage.set(KEYS.SETTINGS, s); this.settings$.next(s); }
   getReceiptSettings(): ReceiptSettings { return this.storage.get(KEYS.RECEIPT, { showMobile:false, showAddress:false, showFooter:false }); }
   saveReceiptSettings(s: ReceiptSettings): void { this.storage.set(KEYS.RECEIPT, s); }
   getProfile(): UserProfile {

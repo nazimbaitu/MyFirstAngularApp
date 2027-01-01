@@ -20,6 +20,7 @@ describe('AppComponent', () => {
 
   describe('DashboardComponent', () => {
     it('shows only the five newest records and five highest balances', async () => {
+      const layout = { setTitle: vi.fn(), setDarkMode: vi.fn(), darkMode: false };
       const customers: Customer[] = Array.from({ length: 7 }, (_, index) => ({
         id: `customer-${index}`,
         name: `Customer ${index}`,
@@ -60,7 +61,7 @@ describe('AppComponent', () => {
             todaysPaymentTotal: () => 0,
             todaysEntries: () => [],
           } },
-          { provide: LayoutService, useValue: { setTitle: vi.fn() } },
+          { provide: LayoutService, useValue: layout },
         ],
       }).compileComponents();
 
@@ -79,7 +80,8 @@ describe('AppComponent', () => {
       themeToggle.click();
       fixture.detectChanges();
       expect(themeToggle.getAttribute('aria-checked')).toBe('false');
-      expect(fixture.nativeElement.querySelector('.dashboard-theme-off')).toBeTruthy();
+      expect(fixture.componentInstance.themeEnabled).toBe(false);
+      expect(layout.setDarkMode).toHaveBeenCalledWith(true);
       fixture.destroy();
     });
 
@@ -110,7 +112,7 @@ describe('AppComponent', () => {
             todaysPaymentTotal: () => 0,
             todaysEntries: () => [],
           } },
-          { provide: LayoutService, useValue: { setTitle: vi.fn() } },
+          { provide: LayoutService, useValue: { setTitle: vi.fn(), setDarkMode: vi.fn(), darkMode: false } },
         ],
       }).compileComponents();
 
@@ -143,7 +145,7 @@ describe('AppComponent', () => {
             todaysPaymentTotal: () => 0,
             todaysEntries: () => [],
           } },
-          { provide: LayoutService, useValue: { setTitle: vi.fn() } },
+          { provide: LayoutService, useValue: { setTitle: vi.fn(), setDarkMode: vi.fn(), darkMode: false } },
         ],
       }).compileComponents();
 
@@ -159,5 +161,19 @@ describe('AppComponent', () => {
   it('should create the app', () => {
     const fixture = TestBed.createComponent(AppComponent);
     expect(fixture.componentInstance).toBeTruthy();
+  });
+
+  it('applies shared theme changes to the root wrapper', () => {
+    const fixture = TestBed.createComponent(AppComponent);
+    const layout = TestBed.inject(LayoutService);
+    fixture.detectChanges();
+
+    layout.setDarkMode(true);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.app-root.theme-dark')).toBeTruthy();
+
+    layout.setDarkMode(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.app-root.theme-dark')).toBeNull();
   });
 });

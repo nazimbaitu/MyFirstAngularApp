@@ -12,7 +12,8 @@ import { LayoutService } from '../../../core/services/layout.service';
 import { PaymentService } from '../../../core/services/payment.service';
 import { PrintService } from '../../../core/services/print.service';
 import { DataService } from '../../../core/services/data.service';
-import { fmtAmount, fmtDateTime, todayISO } from '../../../core/utils/formatters';
+import { ApiService } from '../../../core/services/api.service';
+import { fmtAmount, fmtDateTime, todayISO, imageUrlToPngDataUrl, referenceDisplay } from '../../../core/utils/formatters';
 import { CurrencyFormatPipe } from '../../../shared/pipes/currency-format.pipe';
 import { EmptyStateComponent } from '../../../shared/components/empty-state/empty-state.component';
 import { CustomerSearchSelectComponent } from '../../../shared/components/customer-search-select/customer-search-select.component';
@@ -79,6 +80,7 @@ export class PaymentLedgerComponent implements OnInit, OnDestroy {
   private readonly printService = inject(PrintService);
   private readonly route = inject(ActivatedRoute);
   private readonly data = inject(DataService);
+  private readonly api = inject(ApiService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly changeDetector = inject(ChangeDetectorRef);
 
@@ -188,7 +190,7 @@ export class PaymentLedgerComponent implements OnInit, OnDestroy {
     XLSX.writeFile(book, `PaymentLedger_${this.ledger.customerName.replace(/\s+/g, '_')}_${todayISO()}.xlsx`);
   }
 
-  exportPdf(): void {
+  async exportPdf(): Promise<void> {
     if (!this.ledger || !this.hasData()) return;
     const settings = this.data.getSettings();
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4', compress: true });
@@ -199,6 +201,11 @@ export class PaymentLedgerComponent implements OnInit, OnDestroy {
     doc.text('Payment Ledger', pageWidth / 2, 19, { align: 'center' });
     doc.setFontSize(8);
     doc.text(`${this.ledger.customerName} - ${this.ledger.customerMobile}`, 12, 26);
+    const customer = this.data.getCustomers().find(item => item.id === this.ledger?.customerId);
+    if (customer?.photoUrl) {
+      const photo = await imageUrlToPngDataUrl(this.api.assetUrl(customer.photoUrl));
+      if (photo) doc.addImage(photo, 'PNG', pageWidth - 37, 5, 24, 24);
+    }
     let startY = 32;
     if (this.ledger.dateFrom || this.ledger.dateTo) {
       doc.text(`Date range: ${this.ledger.dateFrom ? fmtDateTime(this.ledger.dateFrom) : 'Any'} to ${this.ledger.dateTo ? fmtDateTime(this.ledger.dateTo) : 'Any'}`, 12, 32);
@@ -214,13 +221,20 @@ export class PaymentLedgerComponent implements OnInit, OnDestroy {
       headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
       columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 22 }, 2: { cellWidth: 20 }, 3: { cellWidth: 18 }, 4: { cellWidth: 34 }, 5: { halign: 'right' }, 6: { halign: 'right' } },
       head: [['Date', 'Reference', 'Method', 'Ref No', 'Notes', 'Amount', 'Cumulative']],
-      body: this.ledger.entries.map(e => [fmtDateTime(e.date), e.reference, e.method, e.referenceNumber || '', e.notes || '', fmtAmount(e.amount), fmtAmount(e.cumulativeTotal)]),
+      body: this.ledger.entries.map(e => [fmtDateTime(e.date), referenceDisplay(e.reference), e.method, e.referenceNumber || '', e.notes || '', fmtAmount(e.amount), fmtAmount(e.cumulativeTotal)]),
     });
     const finalTable = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable;
-    const y = Math.min((finalTable?.finalY || startY) + 8, doc.internal.pageSize.getHeight() - 12);
+    let y = (finalTable?.finalY || startY) + 8;
+    if (y > doc.internal.pageSize.getHeight() - 26) {
+      doc.addPage();
+      y = 22;
+    }
     const summary = `Total Paid: ${fmtAmount(this.ledger.totalPaid)} | Count: ${this.ledger.paymentCount} | Average: ${fmtAmount(this.ledger.averagePayment)} | Outstanding: ${fmtAmount(this.ledger.currentOutstanding)}`;
     doc.setFontSize(8);
     doc.text(doc.splitTextToSize(summary, pageWidth - 24), 12, y);
+    const signatureY = Math.min(y + 12, doc.internal.pageSize.getHeight() - 14);
+    doc.line(pageWidth - 78, signatureY, pageWidth - 12, signatureY);
+    doc.text(`Authorized Signature / ${settings.ownerName || 'Owner'} — ${settings.shopName}`, pageWidth - 78, signatureY + 5);
     doc.save(`PaymentLedger_${this.ledger.customerName.replace(/\s+/g, '_')}_${todayISO()}.pdf`);
   }
 
